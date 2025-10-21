@@ -55,11 +55,25 @@ function init() {
     // UI Listeners
     restartButton.addEventListener('click', () => {
         // Reset logic
-        overhangs.forEach(mesh => scene.remove(mesh));
-        stack.forEach(mesh => scene.remove(mesh));
+        overhangs.forEach(mesh => {
+            scene.remove(mesh);
+            mesh.geometry.dispose();
+            mesh.material.dispose();
+        });
+        stack.forEach(block => {
+            scene.remove(block.mesh);
+            block.mesh.geometry.dispose();
+            block.mesh.material.dispose();
+        });
+        if (activeBlock) {
+            scene.remove(activeBlock);
+            activeBlock.geometry.dispose();
+            activeBlock.material.dispose();
+            activeBlock = null;
+        }
+
         stack = [];
         overhangs = [];
-        if (activeBlock) scene.remove(activeBlock);
 
         scoreElement.innerText = '0';
         gameOverElement.classList.add('hidden');
@@ -190,21 +204,54 @@ function placeBlock() {
 
 function gameOver() {
     gameState = 'gameover';
-    scene.remove(activeBlock);
-    activeBlock = null;
+    // The active block is the one that fell
+    if (activeBlock) {
+        scene.remove(activeBlock);
+        // We can add it to overhangs to make it fall
+        activeBlock.geometry.computeBoundingBox();
+        const overhangHeight = activeBlock.geometry.boundingBox.max.y - activeBlock.geometry.boundingBox.min.y;
+        const overhangWidth = activeBlock.geometry.boundingBox.max.x - activeBlock.geometry.boundingBox.min.x;
+        const overhangDepth = activeBlock.geometry.boundingBox.max.z - activeBlock.geometry.boundingBox.min.z;
+        
+        const overhangGeometry = new THREE.BoxGeometry(overhangWidth, overhangHeight, overhangDepth);
+        const overhangMaterial = activeBlock.material;
+        const overhangMesh = new THREE.Mesh(overhangGeometry, overhangMaterial);
+        overhangMesh.position.copy(activeBlock.position);
+        scene.add(overhangMesh);
+        overhangs.push(overhangMesh);
+        
+        activeBlock = null;
+    }
     finalScoreElement.innerText = stack.length - 1;
     gameOverElement.classList.remove('hidden');
 }
 
 function animate() {
-    if (gameState !== 'playing' || !activeBlock) {
+    if (gameState !== 'playing') {
         overhangs.forEach(mesh => {
             mesh.position.y -= 0.05;
             mesh.rotation.x += 0.01;
             mesh.rotation.z += 0.01;
         });
-        overhangs = overhangs.filter(mesh => mesh.position.y > -5); // cleanup
+        
+        const newOverhangs = [];
+        for (const mesh of overhangs) {
+            if (mesh.position.y > -5) {
+                newOverhangs.push(mesh);
+            } else {
+                scene.remove(mesh);
+                mesh.geometry.dispose();
+                mesh.material.dispose();
+            }
+        }
+        overhangs = newOverhangs;
+
         if (renderer) renderer.render(scene, camera);
+        return;
+    }
+
+    if (!activeBlock) {
+        renderer.render(scene, camera);
         return;
     }
 
@@ -233,4 +280,3 @@ function animate() {
 
 
 init();
-
