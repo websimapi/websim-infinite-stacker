@@ -9,7 +9,8 @@ const gameOverElement = document.getElementById('game-over');
 const finalScoreElement = document.getElementById('final-score');
 const restartButton = document.getElementById('restart-button');
 
-let camera, scene, renderer, world;
+let camera, scene, renderer;
+let world; // Physics world
 let stack = [];
 let overhangs = [];
 let activeBlock;
@@ -20,15 +21,14 @@ const ORIGINAL_BLOCK_SIZE = 1;
 let gameState = 'loading'; // loading, playing, gameover
 
 function init() {
-    // Physics world
-    world = new CANNON.World({
-        gravity: new CANNON.Vec3(0, -9.82, 0),
-    });
-    world.broadphase = new CANNON.SAPBroadphase(world);
-    world.allowSleep = true;
-
     // Scene setup
     scene = new THREE.Scene();
+
+    // Physics world setup
+    world = new CANNON.World();
+    world.gravity.set(0, -9.82, 0);
+    world.broadphase = new CANNON.NaiveBroadphase();
+    world.solver.iterations = 10;
 
     // Base block
     addBlock(0, 0, ORIGINAL_BLOCK_SIZE, ORIGINAL_BLOCK_SIZE, 'base');
@@ -63,17 +63,16 @@ function init() {
     // UI Listeners
     restartButton.addEventListener('click', () => {
         // Reset logic
-        overhangs.forEach(({ mesh, body }) => {
-            scene.remove(mesh);
-            mesh.geometry.dispose();
-            mesh.material.dispose();
-            world.removeBody(body);
+        overhangs.forEach(overhang => {
+            scene.remove(overhang.mesh);
+            overhang.mesh.geometry.dispose();
+            overhang.mesh.material.dispose();
+            world.removeBody(overhang.body);
         });
         stack.forEach(block => {
             scene.remove(block.mesh);
             block.mesh.geometry.dispose();
             block.mesh.material.dispose();
-            if (block.body) world.removeBody(block.body);
         });
         if (activeBlock) {
             scene.remove(activeBlock);
@@ -132,13 +131,21 @@ function addBlock(x, z, width, depth, type) {
     if (type === 'active') {
         activeBlock = mesh;
     } else {
-        const shape = new CANNON.Box(new CANNON.Vec3(width / 2, BLOCK_HEIGHT / 2, depth / 2));
-        const body = new CANNON.Body({ mass: 0 }); // Static body
-        body.addShape(shape);
-        body.position.copy(mesh.position);
-        world.addBody(body);
+        const blockData = { mesh, width, depth };
         
-        stack.push({ mesh, width, depth, body });
+        // Add physics body for placed blocks
+        if (type === 'stacked') {
+            const shape = new CANNON.Box(new CANNON.Vec3(width / 2, BLOCK_HEIGHT / 2, depth / 2));
+            const body = new CANNON.Body({
+                mass: 0, // Static body
+                shape: shape,
+                position: new CANNON.Vec3(x, y, z)
+            });
+            world.addBody(body);
+            blockData.body = body;
+        }
+        
+        stack.push(blockData);
     }
 }
 
@@ -191,7 +198,7 @@ function placeBlock() {
     scene.remove(activeBlock);
     addBlock(newX, newZ, newWidth, newDepth, 'stacked');
 
-    // Overhang piece
+    // Overhang piece with physics
     const overhangWidth = direction === 'x' ? prevBlock.width - newWidth : newWidth;
     const overhangDepth = direction === 'z' ? prevBlock.depth - newDepth : newDepth;
 
@@ -205,13 +212,25 @@ function placeBlock() {
         overhangMesh.position.set(overhangX, activeBlock.position.y, overhangZ);
         scene.add(overhangMesh);
         
-        const overhangShape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, BLOCK_HEIGHT / 2, overhangDepth / 2));
-        const overhangBody = new CANNON.Body({ mass: 1 });
-        overhangBody.addShape(overhangShape);
-        overhangBody.position.copy(overhangMesh.position);
-        world.addBody(overhangBody);
-
-        overhangs.push({ mesh: overhangMesh, body: overhangBody });
+        // Create physics body for overhang
+        const shape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, BLOCK_HEIGHT / 2, overhangDepth / 2));
+        const body = new CANNON.Body({
+            mass: 1,
+            shape: shape,
+            position: new CANNON.Vec3(overhangX, activeBlock.position.y, overhangZ),
+            linearDamping: 0.3,
+            angularDamping: 0.3
+        });
+        world.addBody(body);
+        
+        // Add initial velocity based on direction
+        if (direction === 'x') {
+            body.velocity.x = activeBlock.userData.speed * 50;
+        } else {
+            body.velocity.z = activeBlock.userData.speed * 50;
+        }
+        
+        overhangs.push({ mesh: overhangMesh, body: body });
     }
     
     activeBlock = null;
@@ -229,40 +248,46 @@ function gameOver() {
     gameState = 'gameover';
     // The active block is the one that fell
     if (activeBlock) {
-        const { width, height, depth } = activeBlock.geometry.parameters;
-        const shape = new CANNON.Box(new CANNON.Vec3(width / 2, height / 2, depth / 2));
-        const body = new CANNON.Body({ mass: 1 });
-        body.addShape(shape);
-        body.position.copy(activeBlock.position);
+        // Create physics body for the falling active block
+        const width = activeBlock.geometry.parameters.width;
+        const depth = activeBlock.geometry.parameters.depth;
+        
+        const shape = new CANNON.Box(new CANNON.Vec3(width / 2, BLOCK_HEIGHT / 2, depth / 2));
+        const body = new CANNON.Body({
+            mass: 1,
+            shape: shape,
+            position: new CANNON.Vec3(activeBlock.position.x, activeBlock.position.y, activeBlock.position.z),
+            linearDamping: 0.3,
+            angularDamping: 0.3
+        });
+        body.velocity.x = activeBlock.userData.speed * 50;
         world.addBody(body);
-        overhangs.push({ mesh: activeBlock, body });
-
+        
+        overhangs.push({ mesh: activeBlock, body: body });
         activeBlock = null;
     }
     finalScoreElement.innerText = stack.length - 1;
     gameOverElement.classList.remove('hidden');
 }
 
-function animate(time) {
-    if (world) {
-        world.step(1/60);
-    }
-
-    // Animate overhangs falling
-    overhangs.forEach(({ mesh, body }) => {
-        mesh.position.copy(body.position);
-        mesh.quaternion.copy(body.quaternion);
-    });
+function animate() {
+    // Step physics world
+    world.step(1 / 60);
     
+    // Update overhangs with physics
     const newOverhangs = [];
-    for (const item of overhangs) {
-        if (item.mesh.position.y > -5) { // Keep overhangs that are still visible
-            newOverhangs.push(item);
+    for (const overhang of overhangs) {
+        // Sync mesh with physics body
+        overhang.mesh.position.copy(overhang.body.position);
+        overhang.mesh.quaternion.copy(overhang.body.quaternion);
+        
+        if (overhang.mesh.position.y > -10) { // Keep overhangs that are still visible
+            newOverhangs.push(overhang);
         } else { // Remove overhangs that are off-screen
-            scene.remove(item.mesh);
-            item.mesh.geometry.dispose();
-            item.mesh.material.dispose();
-            world.removeBody(item.body);
+            scene.remove(overhang.mesh);
+            overhang.mesh.geometry.dispose();
+            overhang.mesh.material.dispose();
+            world.removeBody(overhang.body);
         }
     }
     overhangs = newOverhangs;
