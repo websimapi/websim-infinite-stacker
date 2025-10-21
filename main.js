@@ -206,20 +206,8 @@ function gameOver() {
     gameState = 'gameover';
     // The active block is the one that fell
     if (activeBlock) {
-        scene.remove(activeBlock);
         // We can add it to overhangs to make it fall
-        activeBlock.geometry.computeBoundingBox();
-        const overhangHeight = activeBlock.geometry.boundingBox.max.y - activeBlock.geometry.boundingBox.min.y;
-        const overhangWidth = activeBlock.geometry.boundingBox.max.x - activeBlock.geometry.boundingBox.min.x;
-        const overhangDepth = activeBlock.geometry.boundingBox.max.z - activeBlock.geometry.boundingBox.min.z;
-        
-        const overhangGeometry = new THREE.BoxGeometry(overhangWidth, overhangHeight, overhangDepth);
-        const overhangMaterial = activeBlock.material;
-        const overhangMesh = new THREE.Mesh(overhangGeometry, overhangMaterial);
-        overhangMesh.position.copy(activeBlock.position);
-        scene.add(overhangMesh);
-        overhangs.push(overhangMesh);
-        
+        overhangs.push(activeBlock);
         activeBlock = null;
     }
     finalScoreElement.innerText = stack.length - 1;
@@ -227,55 +215,50 @@ function gameOver() {
 }
 
 function animate() {
-    if (gameState !== 'playing') {
-        overhangs.forEach(mesh => {
-            mesh.position.y -= 0.05;
-            mesh.rotation.x += 0.01;
-            mesh.rotation.z += 0.01;
-        });
-        
-        const newOverhangs = [];
-        for (const mesh of overhangs) {
-            if (mesh.position.y > -5) {
-                newOverhangs.push(mesh);
-            } else {
-                scene.remove(mesh);
-                mesh.geometry.dispose();
-                mesh.material.dispose();
+    // Animate overhangs falling
+    overhangs.forEach(mesh => {
+        mesh.position.y -= 0.05;
+        mesh.rotation.x += 0.01;
+        mesh.rotation.z += 0.01;
+    });
+    
+    const newOverhangs = [];
+    for (const mesh of overhangs) {
+        if (mesh.position.y > -5) { // Keep overhangs that are still visible
+            newOverhangs.push(mesh);
+        } else { // Remove overhangs that are off-screen
+            scene.remove(mesh);
+            mesh.geometry.dispose();
+            mesh.material.dispose();
+        }
+    }
+    overhangs = newOverhangs;
+
+    if (gameState === 'playing' && activeBlock) {
+        const speed = activeBlock.userData.speed;
+        const direction = activeBlock.userData.direction;
+
+        if (direction === 'x') {
+            activeBlock.position.x += speed;
+            if (activeBlock.position.x > 2 || activeBlock.position.x < -2) {
+                activeBlock.userData.speed *= -1;
+            }
+        } else { // direction === 'z'
+            activeBlock.position.z += speed;
+            if (activeBlock.position.z > 2 || activeBlock.position.z < -2) {
+                activeBlock.userData.speed *= -1;
             }
         }
-        overhangs = newOverhangs;
 
-        if (renderer) renderer.render(scene, camera);
-        return;
+        // Smooth camera follow
+        const targetCameraY = BLOCK_HEIGHT * stack.length + 4;
+        camera.position.y += (targetCameraY - camera.position.y) * 0.1;
+        camera.lookAt(0, stack.length * BLOCK_HEIGHT * 0.5, 0); // Look at middle of stack
     }
 
-    if (!activeBlock) {
+    if (renderer) {
         renderer.render(scene, camera);
-        return;
     }
-
-    const speed = activeBlock.userData.speed;
-    const direction = activeBlock.userData.direction;
-
-    if (direction === 'x') {
-        activeBlock.position.x += speed;
-        if (activeBlock.position.x > 2 || activeBlock.position.x < -2) {
-            activeBlock.userData.speed *= -1;
-        }
-    } else { // direction === 'z'
-        activeBlock.position.z += speed;
-        if (activeBlock.position.z > 2 || activeBlock.position.z < -2) {
-            activeBlock.userData.speed *= -1;
-        }
-    }
-
-    // Smooth camera follow
-    const targetCameraY = BLOCK_HEIGHT * stack.length + 4;
-    camera.position.y += (targetCameraY - camera.position.y) * 0.1;
-    camera.lookAt(0, stack.length * BLOCK_HEIGHT * 0.5, 0); // Look at middle of stack
-
-    renderer.render(scene, camera);
 }
 
 
