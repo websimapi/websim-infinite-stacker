@@ -21,7 +21,9 @@ let gameState = 'loading'; // loading, playing, gameover
 
 function init() {
     // Physics world
-    world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+    world = new CANNON.World({
+        gravity: new CANNON.Vec3(0, -9.82, 0),
+    });
     world.broadphase = new CANNON.SAPBroadphase(world);
     world.allowSleep = true;
 
@@ -61,7 +63,7 @@ function init() {
     // UI Listeners
     restartButton.addEventListener('click', () => {
         // Reset logic
-        overhangs.forEach(({mesh, body}) => {
+        overhangs.forEach(({ mesh, body }) => {
             scene.remove(mesh);
             mesh.geometry.dispose();
             mesh.material.dispose();
@@ -131,9 +133,11 @@ function addBlock(x, z, width, depth, type) {
         activeBlock = mesh;
     } else {
         const shape = new CANNON.Box(new CANNON.Vec3(width / 2, BLOCK_HEIGHT / 2, depth / 2));
-        const body = new CANNON.Body({ mass: 0, shape }); // mass 0 makes it static
+        const body = new CANNON.Body({ mass: 0 }); // Static body
+        body.addShape(shape);
         body.position.copy(mesh.position);
         world.addBody(body);
+        
         stack.push({ mesh, width, depth, body });
     }
 }
@@ -175,7 +179,7 @@ function placeBlock() {
         newDepth = overlap;
     }
     
-    if (overlap <= 0.01) { // A tiny bit of tolerance
+    if (overlap <= 0) {
         gameOver();
         return;
     }
@@ -196,17 +200,18 @@ function placeBlock() {
         const overhangZ = direction === 'z' ? newZ + (newDepth / 2 * overhang) + (overhangDepth / 2 * overhang) : newZ;
         
         const overhangGeometry = new THREE.BoxGeometry(overhangWidth, BLOCK_HEIGHT, overhangDepth);
-        const overhangMaterial = activeBlock.material.clone(); // Clone material to avoid sharing
+        const overhangMaterial = activeBlock.material;
         const overhangMesh = new THREE.Mesh(overhangGeometry, overhangMaterial);
         overhangMesh.position.set(overhangX, activeBlock.position.y, overhangZ);
         scene.add(overhangMesh);
         
         const overhangShape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, BLOCK_HEIGHT / 2, overhangDepth / 2));
-        const overhangBody = new CANNON.Body({ mass: 0.1, shape: overhangShape });
+        const overhangBody = new CANNON.Body({ mass: 1 });
+        overhangBody.addShape(overhangShape);
         overhangBody.position.copy(overhangMesh.position);
         world.addBody(overhangBody);
 
-        overhangs.push({mesh: overhangMesh, body: overhangBody});
+        overhangs.push({ mesh: overhangMesh, body: overhangBody });
     }
     
     activeBlock = null;
@@ -226,10 +231,11 @@ function gameOver() {
     if (activeBlock) {
         const { width, height, depth } = activeBlock.geometry.parameters;
         const shape = new CANNON.Box(new CANNON.Vec3(width / 2, height / 2, depth / 2));
-        const body = new CANNON.Body({ mass: 0.1, shape });
+        const body = new CANNON.Body({ mass: 1 });
+        body.addShape(shape);
         body.position.copy(activeBlock.position);
         world.addBody(body);
-        overhangs.push({ mesh: activeBlock, body: body });
+        overhangs.push({ mesh: activeBlock, body });
 
         activeBlock = null;
     }
@@ -237,14 +243,13 @@ function gameOver() {
     gameOverElement.classList.remove('hidden');
 }
 
-function animate() {
-    // Physics update
+function animate(time) {
     if (world) {
         world.step(1/60);
     }
-    
+
     // Animate overhangs falling
-    overhangs.forEach(({mesh, body}) => {
+    overhangs.forEach(({ mesh, body }) => {
         mesh.position.copy(body.position);
         mesh.quaternion.copy(body.quaternion);
     });
