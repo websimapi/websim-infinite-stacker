@@ -81,6 +81,12 @@ body {
     margin-top: 0;
 }
 
+#submit-status {
+    min-height: 1.2em;
+    font-weight: bold;
+    margin: 10px 0;
+}
+
 #replay-controls {
     margin: 15px 0;
     display: flex;
@@ -115,6 +121,14 @@ body {
 }
 
 #replay-controls button:hover,
+#restart-button:hover {
+    background-color: #45a049;
+}
+
+#restart-button {
+    background-color: #2196F3;
+}
+
 #restart-button:hover {
     background-color: #45a049;
 }

@@ -11,7 +11,7 @@ export class UIManager {
         this.closeReplayButton = document.getElementById('close-replay');
         this.downloadReplayButton = document.getElementById('download-replay');
         this.replayControlsElement = document.getElementById('replay-controls');
-        this.submitScoreButton = document.getElementById('submit-score-button');
+        this.submitStatusElement = document.getElementById('submit-status');
         this.leaderboardButton = document.getElementById('leaderboard-button');
         this.leaderboardElement = document.getElementById('leaderboard');
         this.leaderboardList = document.getElementById('leaderboard-list');
@@ -20,13 +20,12 @@ export class UIManager {
         this.currentReplayBlob = null;
     }
 
-    setupEventListeners({ onPointerDown, onRestart, onViewReplay, onWindowResize, onSubmitScore, onViewLeaderboard, onCloseLeaderboard }) {
+    setupEventListeners({ onPointerDown, onRestart, onViewReplay, onWindowResize, onViewLeaderboard, onCloseLeaderboard }) {
         window.addEventListener('pointerdown', onPointerDown);
         this.restartButton.addEventListener('click', onRestart);
         this.replayButton.addEventListener('click', onViewReplay);
         this.closeReplayButton.addEventListener('click', () => this.hideReplayViewer());
         this.downloadReplayButton.addEventListener('click', () => this.downloadReplay());
-        this.submitScoreButton.addEventListener('click', onSubmitScore);
         this.leaderboardButton.addEventListener('click', onViewLeaderboard);
         this.closeLeaderboardButton.addEventListener('click', onCloseLeaderboard);
         window.addEventListener('resize', onWindowResize, false);
@@ -48,7 +47,7 @@ export class UIManager {
         this.finalScoreElement.innerText = score;
         this.gameOverElement.classList.remove('hidden');
         this.replayControlsElement.classList.remove('hidden');
-        this.submitScoreButton.style.display = 'block';
+        this.setSubmitStatus('Submitting score...', 'white');
     }
 
     hideGameOver() {
@@ -103,10 +102,11 @@ export class UIManager {
         this.replayButton.textContent = text;
     }
 
-    setSubmitButtonState(disabled, text) {
-        this.submitScoreButton.disabled = disabled;
-        this.submitScoreButton.textContent = text;
-        this.submitScoreButton.style.display = 'block';
+    setSubmitStatus(text, color = 'white') {
+        if (this.submitStatusElement) {
+            this.submitStatusElement.textContent = text;
+            this.submitStatusElement.style.color = color;
+        }
     }
 
     showLeaderboard() {

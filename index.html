@@ -17,14 +17,14 @@
         <div id="game-over" class="hidden">
             <h2>Game Over</h2>
             <p>Your score: <span id="final-score">0</span></p>
-            <button id="submit-score-button">Submit Score</button>
-            <div id="replay-controls" class="hidden">
+            <p id="submit-status"></p>
+            <div id="replay-controls">
                 <button id="replay-button">Watch Replay</button>
             </div>
             <button id="restart-button">Restart</button>
         </div>
         <div id="replay-viewer" class="hidden">
-            <video id="replay-video" controls></video>
+            <video id="replay-video" controls loop></video>
             <div id="replay-controls-bottom">
                 <button id="close-replay">Close</button>
                 <button id="download-replay">Download</button>
