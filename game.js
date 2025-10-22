@@ -5,12 +5,13 @@ const BLOCK_HEIGHT = 0.25;
 const ORIGINAL_BLOCK_SIZE = 1;
 
 export class Game {
-    constructor(scene, world, defaultMaterial, camera, callbacks) {
+    constructor(scene, world, defaultMaterial, camera, callbacks, audioManager) {
         this.scene = scene;
         this.world = world;
         this.defaultMaterial = defaultMaterial;
         this.camera = camera;
         this.callbacks = callbacks;
+        this.audioManager = audioManager;
 
         this.stack = [];
         this.overhangs = [];
@@ -149,6 +150,7 @@ export class Game {
 
         this.activeBlock = null;
         this.callbacks.onScoreUpdate(this.stack.length - 1);
+        this.audioManager.playSound('place', 0.8);
         this.spawnNewBlock();
     }
 
@@ -195,6 +197,7 @@ export class Game {
 
     gameOver() {
         this.gameState = 'gameover';
+        this.audioManager.playSound('fail');
 
         if (this.activeBlock) {
             const { width, depth } = this.activeBlock.geometry.parameters;

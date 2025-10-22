@@ -5,9 +5,10 @@ import { UIManager } from './ui.js';
 import { Game } from './game.js';
 import { ReplayRecorder } from './replay.js';
 import { CanvasUI } from './canvas-ui.js';
+import { AudioManager } from './audio.js';
 
 // Global state
-let game, ui, replayRecorder, canvasUI;
+let game, ui, replayRecorder, canvasUI, audioManager;
 let scene, world, camera, renderer, uiScene, uiCamera, sky;
 let skyScene, skyCamera;
 let currentScore = 0;
@@ -42,6 +43,9 @@ function init() {
 
     ui = new UIManager();
     canvasUI = new CanvasUI(uiScene);
+    audioManager = new AudioManager();
+    audioManager.loadSound('place', 'block_place.mp3');
+    audioManager.loadSound('fail', 'fail_sound.mp3');
 
     const gameCallbacks = {
         onScoreUpdate: (score) => {
@@ -75,7 +79,7 @@ function init() {
         }
     };
 
-    game = new Game(scene, world, dm, camera, gameCallbacks);
+    game = new Game(scene, world, dm, camera, gameCallbacks, audioManager);
     
     setupEventListeners();
     
@@ -206,6 +210,7 @@ async function submitScore() {
 function setupEventListeners() {
     ui.setupEventListeners({
         onPointerDown: () => {
+            audioManager.unlockAudio();
             if (game.getState() === 'playing') {
                 ui.showInstructions(false);
                 game.onPointerDown();
