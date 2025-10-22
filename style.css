@@ -46,7 +46,6 @@ body {
     transition: opacity 0.5s, transform 0.5s;
     pointer-events: none;
     z-index: 10;
-    display: none;
 }
 
 #perfect-streak.visible {

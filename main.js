@@ -52,8 +52,8 @@ function init() {
             ui.updateScore(score);
             canvasUI.updateScore(score);
         },
-        onStreakUpdate: (count, isGolden) => {
-            ui.updateStreak(count, isGolden);
+        onStreakUpdate: (count, isGolden, isPerfectHit) => {
+            ui.updateStreak(count, isGolden, isPerfectHit);
         },
         onGameOver: (score) => {
             setTimeout(() => {

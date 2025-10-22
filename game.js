@@ -191,29 +191,32 @@ export class Game {
     
     handleStreak(isPerfect) {
         if (isPerfect) {
+            let currentStreakCount;
             if (this.isGoldenMode) {
                 this.goldenStreak++;
+                currentStreakCount = this.goldenStreak;
                 if (this.goldenStreak >= 5) {
                     this.resetStreaks();
                 }
             } else {
                 this.perfectStreak++;
+                currentStreakCount = this.perfectStreak;
                 if (this.perfectStreak >= 5) {
                     this.perfectStreak = 0;
                     this.isGoldenMode = true;
                 }
             }
+            this.callbacks.onStreakUpdate(currentStreakCount, this.isGoldenMode, true);
         } else {
             this.resetStreaks();
         }
-        this.callbacks.onStreakUpdate(this.perfectStreak, this.isGoldenMode);
     }
 
     resetStreaks() {
         this.perfectStreak = 0;
         this.goldenStreak = 0;
         this.isGoldenMode = false;
-        this.callbacks.onStreakUpdate(0, false);
+        this.callbacks.onStreakUpdate(0, false, false);
     }
 
     resizeBlock(block, newWidth, newDepth) {
