@@ -106,7 +106,7 @@ function startGame() {
     replayBlobPromise = null;
     replayUrlPromise = null;
     
-    replayRecorder = new ReplayRecorder(renderer.domElement);
+    replayRecorder = new ReplayRecorder(renderer.domElement, audioManager);
 }
 
 function restart() {

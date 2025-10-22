@@ -1,28 +1,46 @@
 export class ReplayRecorder {
-    constructor(canvas, fps = 30) {
+    constructor(canvas, audioManager, fps = 30) {
         this.canvas = canvas;
+        this.audioManager = audioManager;
         this.chunks = [];
         this.isRecording = false;
         this.mediaRecorder = null;
         this.recordPromise = null;
+        this.audioDestination = null;
 
         try {
-            const stream = this.canvas.captureStream(fps);
+            const videoStream = this.canvas.captureStream(fps);
+            
+            // Create audio destination node if audio context is available
+            let combinedStream = videoStream;
+            if (this.audioManager?.audioContext && this.audioManager?.masterGain) {
+                this.audioDestination = this.audioManager.audioContext.createMediaStreamDestination();
+                this.audioManager.masterGain.connect(this.audioDestination);
+                
+                // Combine video and audio tracks
+                const audioTrack = this.audioDestination.stream.getAudioTracks()[0];
+                if (audioTrack) {
+                    combinedStream = new MediaStream([
+                        ...videoStream.getVideoTracks(),
+                        audioTrack
+                    ]);
+                }
+            }
             
             const isFirefox = navigator.userAgent.toLowerCase().indexOf('firefox') > -1;
 
             const mimeTypes = isFirefox 
             ? [ // Prioritize VP8 for Firefox for better compatibility
-                'video/webm;codecs=vp8',
                 'video/webm;codecs=vp8,opus',
-                'video/webm;codecs=vp9',
+                'video/webm;codecs=vp8',
                 'video/webm;codecs=vp9,opus',
+                'video/webm;codecs=vp9',
                 'video/webm',
             ]
             : [ // Default order for other browsers
                 'video/webm;codecs=vp9,opus',
-                'video/webm;codecs=vp9',
                 'video/webm;codecs=vp8,opus',
+                'video/webm;codecs=vp9',
                 'video/webm;codecs=vp8',
                 'video/webm',
             ];
@@ -34,7 +52,7 @@ export class ReplayRecorder {
                 return;
             }
 
-            this.mediaRecorder = new MediaRecorder(stream, {
+            this.mediaRecorder = new MediaRecorder(combinedStream, {
                 mimeType: supportedMimeType,
                 videoBitsPerSecond: isFirefox ? undefined : 5000000,
             });
@@ -49,6 +67,12 @@ export class ReplayRecorder {
                 this.mediaRecorder.onstop = () => {
                     const blob = new Blob(this.chunks, { type: supportedMimeType });
                     this.chunks = [];
+                    
+                    // Disconnect audio destination
+                    if (this.audioDestination && this.audioManager?.masterGain) {
+                        this.audioManager.masterGain.disconnect(this.audioDestination);
+                    }
+                    
                     resolve(blob);
                 };
             });
