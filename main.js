@@ -52,6 +52,9 @@ function init() {
             ui.updateScore(score);
             canvasUI.updateScore(score);
         },
+        onStreakUpdate: (count, isGolden) => {
+            ui.updateStreak(count, isGolden);
+        },
         onGameOver: (score) => {
             setTimeout(() => {
                 replayRecorder?.stop();

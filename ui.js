@@ -16,8 +16,11 @@ export class UIManager {
         this.leaderboardElement = document.getElementById('leaderboard');
         this.leaderboardList = document.getElementById('leaderboard-list');
         this.closeLeaderboardButton = document.getElementById('close-leaderboard');
+        this.perfectStreakElement = document.getElementById('perfect-streak');
+        this.perfectStreakSpan = this.perfectStreakElement.querySelector('span');
 
         this.currentReplayBlob = null;
+        this.streakTimeout = null;
     }
 
     setupEventListeners({ onPointerDown, onRestart, onViewReplay, onWindowResize, onViewLeaderboard, onCloseLeaderboard }) {
@@ -29,6 +32,22 @@ export class UIManager {
         this.leaderboardButton.addEventListener('click', onViewLeaderboard);
         this.closeLeaderboardButton.addEventListener('click', onCloseLeaderboard);
         window.addEventListener('resize', onWindowResize, false);
+    }
+
+    updateStreak(count, isGolden) {
+        clearTimeout(this.streakTimeout);
+        
+        if (isGolden) {
+            this.perfectStreakElement.textContent = 'GOLDEN!';
+            this.perfectStreakElement.classList.add('visible');
+             this.streakTimeout = setTimeout(() => this.perfectStreakElement.classList.remove('visible'), 1500);
+        } else if (count > 0) {
+            this.perfectStreakElement.innerHTML = `Perfect! <span>${count}</span>`;
+            this.perfectStreakElement.classList.add('visible');
+            this.streakTimeout = setTimeout(() => this.perfectStreakElement.classList.remove('visible'), 1500);
+        } else {
+            this.perfectStreakElement.classList.remove('visible');
+        }
     }
 
     updateScore(score) {

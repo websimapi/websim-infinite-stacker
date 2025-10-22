@@ -17,6 +17,9 @@ export class Game {
         this.overhangs = [];
         this.activeBlock = null;
         this.gameState = 'loading';
+        this.perfectStreak = 0;
+        this.goldenStreak = 0;
+        this.isGoldenMode = false;
     }
 
     start() {
@@ -37,6 +40,10 @@ export class Game {
 
         this.stack = [];
         this.overhangs = [];
+        this.perfectStreak = 0;
+        this.goldenStreak = 0;
+        this.isGoldenMode = false;
+        this.callbacks.onStreakUpdate(0, false);
 
         this.camera.position.set(4, 4, 4);
         this.camera.lookAt(0, 0, 0);
@@ -69,7 +76,13 @@ export class Game {
             : BLOCK_HEIGHT * this.stack.length;
 
         const geometry = new THREE.BoxGeometry(width, height, depth);
-        const color = new THREE.Color(`hsl(${this.stack.length * 8}, 70%, 50%)`);
+        
+        let color;
+        if (this.isGoldenMode) {
+            color = new THREE.Color(0xFFD700); // Gold
+        } else {
+            color = new THREE.Color(`hsl(${this.stack.length * 8}, 70%, 50%)`);
+        }
         const material = new THREE.MeshLambertMaterial({ color });
 
         const mesh = new THREE.Mesh(geometry, material);
@@ -131,27 +144,101 @@ export class Game {
         }
 
         if (overlap <= 0) {
+            this.resetStreaks();
             this.gameOver();
             return;
         }
 
-        const newX = direction === 'x' ? (this.activeBlock.position.x + prevBlock.mesh.position.x) / 2 : prevBlock.mesh.position.x;
-        const newZ = direction === 'z' ? (this.activeBlock.position.z + prevBlock.mesh.position.z) / 2 : prevBlock.mesh.position.z;
+        const isPerfect = (direction === 'x' && newWidth >= prevBlock.width * 0.95) ||
+                          (direction === 'z' && newDepth >= prevBlock.depth * 0.95);
+
+        if (isPerfect) {
+            // Snap to perfect position
+            if (direction === 'x') {
+                newWidth = prevBlock.width;
+            } else {
+                newDepth = prevBlock.depth;
+            }
+        }
+        
+        const newX = isPerfect ? prevBlock.mesh.position.x : (direction === 'x' ? (this.activeBlock.position.x + prevBlock.mesh.position.x) / 2 : prevBlock.mesh.position.x);
+        const newZ = isPerfect ? prevBlock.mesh.position.z : (direction === 'z' ? (this.activeBlock.position.z + prevBlock.mesh.position.z) / 2 : prevBlock.mesh.position.z);
 
         this.scene.remove(this.activeBlock);
         this.addBlock(newX, newZ, newWidth, newDepth, 'stacked');
 
-        const overhangWidth = direction === 'x' ? Math.abs(prevBlock.width - overlap) : prevBlock.width;
-        const overhangDepth = direction === 'z' ? Math.abs(prevBlock.depth - overlap) : prevBlock.depth;
+        if (!isPerfect) {
+            const overhangWidth = direction === 'x' ? Math.abs(prevBlock.width - overlap) : prevBlock.width;
+            const overhangDepth = direction === 'z' ? Math.abs(prevBlock.depth - overlap) : prevBlock.depth;
 
-        if (overhangWidth > 0.01 && overhangDepth > 0.01) {
-            this.createOverhang(overhangWidth, overhangDepth, newX, newZ, overlap, overhangSide);
+            if (overhangWidth > 0.01 && overhangDepth > 0.01) {
+                this.createOverhang(overhangWidth, overhangDepth, newX, newZ, overlap, overhangSide);
+            }
+        }
+
+        this.handleStreak(isPerfect);
+
+        if (isPerfect && this.isGoldenMode) {
+             const placedBlock = this.stack[this.stack.length - 1];
+             this.resizeBlock(placedBlock, placedBlock.width * 1.05, placedBlock.depth * 1.05);
         }
 
         this.activeBlock = null;
         this.callbacks.onScoreUpdate(this.stack.length - 1);
         this.audioManager.playSound('place', 0.8);
         this.spawnNewBlock();
+    }
+    
+    handleStreak(isPerfect) {
+        if (isPerfect) {
+            if (this.isGoldenMode) {
+                this.goldenStreak++;
+                if (this.goldenStreak >= 5) {
+                    this.resetStreaks();
+                }
+            } else {
+                this.perfectStreak++;
+                if (this.perfectStreak >= 5) {
+                    this.perfectStreak = 0;
+                    this.isGoldenMode = true;
+                }
+            }
+        } else {
+            this.resetStreaks();
+        }
+        this.callbacks.onStreakUpdate(this.perfectStreak, this.isGoldenMode);
+    }
+
+    resetStreaks() {
+        this.perfectStreak = 0;
+        this.goldenStreak = 0;
+        this.isGoldenMode = false;
+        this.callbacks.onStreakUpdate(0, false);
+    }
+
+    resizeBlock(block, newWidth, newDepth) {
+        block.width = Math.min(newWidth, ORIGINAL_BLOCK_SIZE * 2); // Cap size
+        block.depth = Math.min(newDepth, ORIGINAL_BLOCK_SIZE * 2);
+
+        // Update mesh
+        const newGeom = new THREE.BoxGeometry(block.width, BLOCK_HEIGHT, block.depth);
+        block.mesh.geometry.dispose();
+        block.mesh.geometry = newGeom;
+
+        // Update physics body
+        if (block.body) {
+            this.world.removeBody(block.body);
+            const newShape = new CANNON.Box(new CANNON.Vec3(block.width / 2, BLOCK_HEIGHT / 2, block.depth / 2));
+            const newBody = new CANNON.Body({
+                mass: 0,
+                shape: newShape,
+                position: block.body.position,
+                quaternion: block.body.quaternion,
+                material: this.defaultMaterial
+            });
+            this.world.addBody(newBody);
+            block.body = newBody;
+        }
     }
 
     createOverhang(width, depth, newX, newZ, overlap, side) {
@@ -198,6 +285,7 @@ export class Game {
     gameOver() {
         this.gameState = 'gameover';
         this.audioManager.playSound('fail');
+        this.resetStreaks();
 
         if (this.activeBlock) {
             const { width, depth } = this.activeBlock.geometry.parameters;
