@@ -12,10 +12,12 @@
     </div>
     <div id="ui">
         <div id="score">0</div>
+        <button id="leaderboard-button">🏆</button>
         <div id="instructions">Tap to place the block</div>
         <div id="game-over" class="hidden">
             <h2>Game Over</h2>
             <p>Your score: <span id="final-score">0</span></p>
+            <button id="submit-score-button">Submit Score</button>
             <div id="replay-controls" class="hidden">
                 <button id="replay-button">Watch Replay</button>
             </div>
@@ -29,7 +31,13 @@
             </div>
         </div>
     </div>
+    <div id="leaderboard" class="hidden">
+        <h2>Leaderboard</h2>
+        <ul id="leaderboard-list"></ul>
+        <button id="close-leaderboard">Close</button>
+    </div>
 
+    <script src="/websim/websim-socket.js"></script>
     <script type="importmap">
     {
         "imports": {

@@ -34,6 +34,19 @@ body {
     display: none;
 }
 
+#leaderboard-button {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    font-size: 2em;
+    background: none;
+    border: none;
+    color: white;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+    cursor: pointer;
+    pointer-events: auto;
+}
+
 #instructions {
     font-size: 1.5em;
     position: absolute;
@@ -81,7 +94,8 @@ body {
 }
 
 #replay-controls button,
-#restart-button {
+#restart-button,
+#submit-score-button {
     font-size: 1.2em;
     padding: 10px 20px;
     border: none;
@@ -90,6 +104,14 @@ body {
     background-color: #4CAF50;
     color: white;
     pointer-events: auto;
+}
+
+#submit-score-button {
+    background-color: #ff9800;
+    margin-bottom: 15px;
+}
+#submit-score-button:hover {
+    background-color: #f57c00;
 }
 
 #replay-controls button:hover,
@@ -104,6 +126,92 @@ body {
 #replay-button:hover {
     background-color: #0b7dda;
 }
+
+#leaderboard {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background-color: rgba(0, 0, 0, 0.8);
+    padding: 20px;
+    border-radius: 10px;
+    text-align: center;
+    pointer-events: auto;
+    max-width: 90%;
+    width: 350px;
+    color: white;
+    z-index: 1000;
+}
+
+#leaderboard.hidden {
+    display: none;
+}
+
+#leaderboard h2 {
+    margin-top: 0;
+}
+
+#leaderboard-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 20px 0;
+}
+
+#leaderboard-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.2);
+}
+
+#leaderboard-list li:last-child {
+    border-bottom: none;
+}
+
+#leaderboard-list .rank {
+    font-weight: bold;
+    min-width: 30px;
+    text-align: left;
+}
+
+#leaderboard-list .username {
+    flex-grow: 1;
+    text-align: left;
+    margin-left: 10px;
+}
+
+#leaderboard-list .score {
+    font-weight: bold;
+}
+
+#leaderboard-list button {
+    background: #2196F3;
+    border: none;
+    color: white;
+    border-radius: 5px;
+    margin-left: 10px;
+    cursor: pointer;
+}
+#leaderboard-list button:hover {
+    background: #0b7dda;
+}
+
+
+#close-leaderboard {
+    font-size: 1em;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    background-color: #f44336;
+    color: white;
+}
+
+#close-leaderboard:hover {
+    background-color: #da190b;
+}
+
 
 #replay-viewer {
     position: absolute;

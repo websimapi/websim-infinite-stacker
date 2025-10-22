@@ -11,16 +11,24 @@ export class UIManager {
         this.closeReplayButton = document.getElementById('close-replay');
         this.downloadReplayButton = document.getElementById('download-replay');
         this.replayControlsElement = document.getElementById('replay-controls');
+        this.submitScoreButton = document.getElementById('submit-score-button');
+        this.leaderboardButton = document.getElementById('leaderboard-button');
+        this.leaderboardElement = document.getElementById('leaderboard');
+        this.leaderboardList = document.getElementById('leaderboard-list');
+        this.closeLeaderboardButton = document.getElementById('close-leaderboard');
 
         this.currentReplayBlob = null;
     }
 
-    setupEventListeners({ onPointerDown, onRestart, onViewReplay, onWindowResize }) {
+    setupEventListeners({ onPointerDown, onRestart, onViewReplay, onWindowResize, onSubmitScore, onViewLeaderboard, onCloseLeaderboard }) {
         window.addEventListener('pointerdown', onPointerDown);
         this.restartButton.addEventListener('click', onRestart);
         this.replayButton.addEventListener('click', onViewReplay);
         this.closeReplayButton.addEventListener('click', () => this.hideReplayViewer());
         this.downloadReplayButton.addEventListener('click', () => this.downloadReplay());
+        this.submitScoreButton.addEventListener('click', onSubmitScore);
+        this.leaderboardButton.addEventListener('click', onViewLeaderboard);
+        this.closeLeaderboardButton.addEventListener('click', onCloseLeaderboard);
         window.addEventListener('resize', onWindowResize, false);
     }
 
@@ -40,6 +48,7 @@ export class UIManager {
         this.finalScoreElement.innerText = score;
         this.gameOverElement.classList.remove('hidden');
         this.replayControlsElement.classList.remove('hidden');
+        this.submitScoreButton.style.display = 'block';
     }
 
     hideGameOver() {
@@ -49,21 +58,31 @@ export class UIManager {
         this.showInstructions(true);
     }
 
-    showReplayViewer(blob) {
-        this.currentReplayBlob = blob;
-        const url = URL.createObjectURL(blob);
+    showReplayViewer(blobOrUrl) {
+        let url;
+        if (blobOrUrl instanceof Blob) {
+            this.currentReplayBlob = blobOrUrl;
+            url = URL.createObjectURL(blobOrUrl);
+        } else {
+            url = blobOrUrl;
+            this.currentReplayBlob = null;
+            this.downloadReplayButton.style.display = 'none';
+        }
+
         this.replayVideo.src = url;
         this.gameOverElement.classList.add('hidden');
+        this.hideLeaderboard();
         this.replayViewer.classList.remove('hidden');
     }
 
     hideReplayViewer() {
         this.replayViewer.classList.add('hidden');
         this.gameOverElement.classList.remove('hidden');
-        if (this.replayVideo.src) {
+        if (this.replayVideo.src && this.currentReplayBlob) {
             URL.revokeObjectURL(this.replayVideo.src);
-            this.replayVideo.src = '';
         }
+        this.replayVideo.src = '';
+        this.downloadReplayButton.style.display = 'inline-block';
     }
     
     downloadReplay() {
@@ -82,5 +101,44 @@ export class UIManager {
     setReplayButtonState(disabled, text) {
         this.replayButton.disabled = disabled;
         this.replayButton.textContent = text;
+    }
+
+    setSubmitButtonState(disabled, text) {
+        this.submitScoreButton.disabled = disabled;
+        this.submitScoreButton.textContent = text;
+        this.submitScoreButton.style.display = 'block';
+    }
+
+    showLeaderboard() {
+        this.leaderboardElement.classList.remove('hidden');
+        this.gameOverElement.classList.add('hidden');
+    }
+
+    hideLeaderboard() {
+        this.leaderboardElement.classList.add('hidden');
+    }
+
+    updateLeaderboard(scores, onViewReplayCallback) {
+        this.leaderboardList.innerHTML = '';
+        if (scores.length === 0) {
+            this.leaderboardList.innerHTML = '<li>No scores yet. Be the first!</li>';
+            return;
+        }
+
+        scores.forEach((entry, index) => {
+            const li = document.createElement('li');
+            li.innerHTML = `
+                <span class="rank">${index + 1}</span>
+                <span class="username">${entry.username}</span>
+                <span class="score">${entry.score}</span>
+            `;
+            if (entry.replayUrl) {
+                const button = document.createElement('button');
+                button.textContent = '▶️';
+                button.onclick = () => onViewReplayCallback(entry.replayUrl);
+                li.appendChild(button);
+            }
+            this.leaderboardList.appendChild(li);
+        });
     }
 }
