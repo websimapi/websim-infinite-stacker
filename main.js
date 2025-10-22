@@ -30,6 +30,17 @@ function init() {
     world.broadphase = new CANNON.NaiveBroadphase();
     world.solver.iterations = 10;
 
+    // Add contact material to reduce sticking
+    const defaultMaterial = new CANNON.Material('default');
+    const contactMaterial = new CANNON.ContactMaterial(defaultMaterial, defaultMaterial, {
+        friction: 0.3,
+        restitution: 0.5,
+        contactEquationStiffness: 1e7,
+        contactEquationRelaxation: 3
+    });
+    world.addContactMaterial(contactMaterial);
+    world.defaultContactMaterial = contactMaterial;
+
     // Base block
     addBlock(0, 0, ORIGINAL_BLOCK_SIZE, ORIGINAL_BLOCK_SIZE, 'base');
 
@@ -212,22 +223,24 @@ function placeBlock() {
         overhangMesh.position.set(overhangX, activeBlock.position.y, overhangZ);
         scene.add(overhangMesh);
         
-        // Create physics body for overhang
+        // Create physics body for overhang with higher starting position to prevent initial overlap
         const shape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, BLOCK_HEIGHT / 2, overhangDepth / 2));
         const body = new CANNON.Body({
             mass: 1,
             shape: shape,
-            position: new CANNON.Vec3(overhangX, activeBlock.position.y, overhangZ),
+            position: new CANNON.Vec3(overhangX, activeBlock.position.y + BLOCK_HEIGHT, overhangZ),
             linearDamping: 0.3,
-            angularDamping: 0.3
+            angularDamping: 0.3,
+            collisionFilterGroup: 1,
+            collisionFilterMask: 1
         });
         world.addBody(body);
         
-        // Add initial velocity based on direction
+        // Add initial velocity based on direction with upward component to help unstick
         if (direction === 'x') {
-            body.velocity.x = activeBlock.userData.speed * 50;
+            body.velocity.set(activeBlock.userData.speed * 50, 2, 0);
         } else {
-            body.velocity.z = activeBlock.userData.speed * 50;
+            body.velocity.set(0, 2, activeBlock.userData.speed * 50);
         }
         
         overhangs.push({ mesh: overhangMesh, body: body });
@@ -277,6 +290,17 @@ function animate() {
     // Update overhangs with physics
     const newOverhangs = [];
     for (const overhang of overhangs) {
+        // Check for stuck blocks (velocity near zero while still at stack height)
+        const stackHeight = BLOCK_HEIGHT * stack.length;
+        const isStuck = overhang.body.velocity.length() < 0.5 && 
+                       overhang.body.position.y > stackHeight - 1 && 
+                       overhang.body.position.y < stackHeight + 1;
+        
+        if (isStuck) {
+            // Apply upward impulse to unstick
+            overhang.body.applyImpulse(new CANNON.Vec3(0, 3, 0), overhang.body.position);
+        }
+        
         // Sync mesh with physics body
         overhang.mesh.position.copy(overhang.body.position);
         overhang.mesh.quaternion.copy(overhang.body.quaternion);
