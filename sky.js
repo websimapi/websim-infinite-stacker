@@ -91,4 +91,3 @@ export class Sky {
         this.uniforms.u_time.value += 1 / 60;
     }
 }
-

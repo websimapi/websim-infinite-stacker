@@ -47,4 +47,3 @@ export class CanvasUI {
         this.scoreSprite.position.set(0, window.innerHeight / 2 - spriteHeight / 2 - 20, 1);
     }
 }
-

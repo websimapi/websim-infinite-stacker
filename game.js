@@ -61,8 +61,13 @@ export class Game {
     }
 
     addBlock(x, z, width, depth, type) {
-        const y = BLOCK_HEIGHT * this.stack.length;
-        const geometry = new THREE.BoxGeometry(width, BLOCK_HEIGHT, depth);
+        const isBase = type === 'base';
+        const height = isBase ? 20 : BLOCK_HEIGHT;
+        const y = isBase 
+            ? -height / 2 + BLOCK_HEIGHT / 2 
+            : BLOCK_HEIGHT * this.stack.length;
+
+        const geometry = new THREE.BoxGeometry(width, height, depth);
         const color = new THREE.Color(`hsl(${this.stack.length * 8}, 70%, 50%)`);
         const material = new THREE.MeshLambertMaterial({ color });
 
