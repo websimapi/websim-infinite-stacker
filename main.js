@@ -19,6 +19,7 @@ const BLOCK_HEIGHT = 0.25;
 const ORIGINAL_BLOCK_SIZE = 1;
 
 let gameState = 'loading'; // loading, playing, gameover
+let defaultMaterial; // Add material reference at module scope
 
 function init() {
     // Scene setup
@@ -27,16 +28,18 @@ function init() {
     // Physics world setup
     world = new CANNON.World();
     world.gravity.set(0, -9.82, 0);
-    world.broadphase = new CANNON.NaiveBroadphase();
-    world.solver.iterations = 10;
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    world.solver.iterations = 20;
+    world.allowSleep = true;
 
     // Add contact material to reduce sticking
-    const defaultMaterial = new CANNON.Material('default');
+    defaultMaterial = new CANNON.Material('default');
     const contactMaterial = new CANNON.ContactMaterial(defaultMaterial, defaultMaterial, {
-        friction: 0.3,
-        restitution: 0.5,
-        contactEquationStiffness: 1e7,
-        contactEquationRelaxation: 3
+        friction: 0.4,
+        restitution: 0.3,
+        contactEquationStiffness: 1e8,
+        contactEquationRelaxation: 3,
+        frictionEquationStiffness: 1e8
     });
     world.addContactMaterial(contactMaterial);
     world.defaultContactMaterial = contactMaterial;
@@ -209,13 +212,13 @@ function placeBlock() {
     scene.remove(activeBlock);
     addBlock(newX, newZ, newWidth, newDepth, 'stacked');
 
-    // Overhang piece with physics
-    const overhangWidth = direction === 'x' ? prevBlock.width - newWidth : newWidth;
-    const overhangDepth = direction === 'z' ? prevBlock.depth - newDepth : newDepth;
+    // Overhang piece with physics - FIXED: ensure shape matches mesh dimensions exactly
+    const overhangWidth = direction === 'x' ? Math.abs(prevBlock.width - overlap) : prevBlock.width;
+    const overhangDepth = direction === 'z' ? Math.abs(prevBlock.depth - overlap) : prevBlock.depth;
 
-    if (overhangWidth > 0.01 || overhangDepth > 0.01) {
-        const overhangX = direction === 'x' ? newX + (newWidth / 2 * overhang) + (overhangWidth / 2 * overhang) : newX;
-        const overhangZ = direction === 'z' ? newZ + (newDepth / 2 * overhang) + (overhangDepth / 2 * overhang) : newZ;
+    if (overhangWidth > 0.01 && overhangDepth > 0.01) {
+        const overhangX = direction === 'x' ? newX + (overlap / 2 * overhang) + (overhangWidth / 2 * overhang) : newX;
+        const overhangZ = direction === 'z' ? newZ + (overlap / 2 * overhang) + (overhangDepth / 2 * overhang) : newZ;
         
         const overhangGeometry = new THREE.BoxGeometry(overhangWidth, BLOCK_HEIGHT, overhangDepth);
         const overhangMaterial = activeBlock.material;
@@ -223,27 +226,43 @@ function placeBlock() {
         overhangMesh.position.set(overhangX, activeBlock.position.y, overhangZ);
         scene.add(overhangMesh);
         
-        // Create physics body for overhang with higher starting position to prevent initial overlap
+        // Create physics body for overhang - shape now exactly matches mesh dimensions
         const shape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, BLOCK_HEIGHT / 2, overhangDepth / 2));
         const body = new CANNON.Body({
             mass: 1,
             shape: shape,
-            position: new CANNON.Vec3(overhangX, activeBlock.position.y + BLOCK_HEIGHT, overhangZ),
-            linearDamping: 0.3,
-            angularDamping: 0.3,
+            position: new CANNON.Vec3(overhangX, activeBlock.position.y, overhangZ),
+            linearDamping: 0.1,
+            angularDamping: 0.2,
             collisionFilterGroup: 1,
-            collisionFilterMask: 1
+            collisionFilterMask: 1,
+            sleepSpeedLimit: 0.01,
+            sleepTimeLimit: 2,
+            material: defaultMaterial
         });
+        body.allowSleep = false; // Prevent sleep entirely
+        body.wakeUp(); // Ensure it's awake
         world.addBody(body);
         
-        // Add initial velocity based on direction with upward component to help unstick
+        // Add initial velocity and immediate downward impulse
+        const lateralSpeed = activeBlock.userData.speed * 40;
         if (direction === 'x') {
-            body.velocity.set(activeBlock.userData.speed * 50, 2, 0);
+            body.velocity.set(lateralSpeed * overhang, -1, 0);
+            body.angularVelocity.set(0, 0, activeBlock.userData.speed * 10);
         } else {
-            body.velocity.set(0, 2, activeBlock.userData.speed * 50);
+            body.velocity.set(0, -1, lateralSpeed * overhang);
+            body.angularVelocity.set(activeBlock.userData.speed * 10, 0, 0);
         }
         
-        overhangs.push({ mesh: overhangMesh, body: body });
+        // Apply immediate downward impulse to ensure falling starts
+        body.applyImpulse(new CANNON.Vec3(0, -0.5, 0), body.position);
+        
+        overhangs.push({ 
+            mesh: overhangMesh, 
+            body: body, 
+            stuckCounter: 0,
+            originalColor: overhangMaterial.color.clone()
+        });
     }
     
     activeBlock = null;
@@ -283,36 +302,137 @@ function gameOver() {
     gameOverElement.classList.remove('hidden');
 }
 
+function shatterBlock(overhang) {
+    const particleCount = 20;
+    const particles = [];
+    const color = overhang.originalColor || overhang.mesh.material.color;
+    
+    // Create small cube fragments
+    for (let i = 0; i < particleCount; i++) {
+        const size = Math.random() * 0.08 + 0.04;
+        const geometry = new THREE.BoxGeometry(size, size, size);
+        const material = new THREE.MeshLambertMaterial({ color: color });
+        const particleMesh = new THREE.Mesh(geometry, material);
+        
+        // Start at overhang position
+        particleMesh.position.copy(overhang.mesh.position);
+        scene.add(particleMesh);
+        
+        // Create physics body for particle - NO COLLISION with other objects
+        const shape = new CANNON.Box(new CANNON.Vec3(size / 2, size / 2, size / 2));
+        const body = new CANNON.Body({
+            mass: 0.1,
+            shape: shape,
+            position: new CANNON.Vec3(
+                overhang.mesh.position.x,
+                overhang.mesh.position.y,
+                overhang.mesh.position.z
+            ),
+            linearDamping: 0.3,
+            angularDamping: 0.3,
+            collisionFilterGroup: 2, // Different group
+            collisionFilterMask: 0 // Don't collide with anything
+        });
+        
+        // Explosive outward velocity
+        const angle = Math.random() * Math.PI * 2;
+        const speed = Math.random() * 3 + 2;
+        body.velocity.set(
+            Math.cos(angle) * speed,
+            Math.random() * 2 + 1,
+            Math.sin(angle) * speed
+        );
+        body.angularVelocity.set(
+            (Math.random() - 0.5) * 10,
+            (Math.random() - 0.5) * 10,
+            (Math.random() - 0.5) * 10
+        );
+        
+        world.addBody(body);
+        
+        particles.push({ 
+            mesh: particleMesh, 
+            body: body,
+            life: 120 // frames before removal
+        });
+    }
+    
+    // Remove original overhang
+    scene.remove(overhang.mesh);
+    overhang.mesh.geometry.dispose();
+    overhang.mesh.material.dispose();
+    world.removeBody(overhang.body);
+    
+    return particles;
+}
+
 function animate() {
     // Step physics world
     world.step(1 / 60);
     
     // Update overhangs with physics
     const newOverhangs = [];
+    const stackHeight = BLOCK_HEIGHT * stack.length;
+    
     for (const overhang of overhangs) {
-        // Check for stuck blocks (velocity near zero while still at stack height)
-        const stackHeight = BLOCK_HEIGHT * stack.length;
-        const isStuck = overhang.body.velocity.length() < 0.5 && 
-                       overhang.body.position.y > stackHeight - 1 && 
-                       overhang.body.position.y < stackHeight + 1;
+        // Initialize spawn time if not set
+        if (overhang.spawnTime === undefined) {
+            overhang.spawnTime = Date.now();
+        }
         
-        if (isStuck) {
-            // Apply upward impulse to unstick
-            overhang.body.applyImpulse(new CANNON.Vec3(0, 3, 0), overhang.body.position);
+        // Check if block hasn't fallen after time limit (2 seconds)
+        const timeSinceSpawn = Date.now() - overhang.spawnTime;
+        const hasntFallen = overhang.body.position.y >= overhang.mesh.position.y - 0.3;
+        
+        if (timeSinceSpawn > 2000 && hasntFallen && overhang.life === undefined) {
+            const particles = shatterBlock(overhang);
+            overhangs.push(...particles);
+            continue;
+        }
+        
+        // Check for stuck/floating blocks
+        const velocity = overhang.body.velocity.length();
+        const angularVelocity = overhang.body.angularVelocity.length();
+        const isNearStack = overhang.body.position.y > stackHeight - 0.5 && 
+                           overhang.body.position.y < stackHeight + 0.5;
+        
+        // More aggressive stuck detection
+        if (velocity < 0.5 && angularVelocity < 0.5 && isNearStack && !overhang.body.sleepState && overhang.life === undefined) {
+            overhang.stuckCounter = (overhang.stuckCounter || 0) + 1;
+            
+            // After being stuck for multiple frames, shatter the block
+            if (overhang.stuckCounter > 20) {
+                const particles = shatterBlock(overhang);
+                overhangs.push(...particles);
+                continue; // Skip adding this overhang back
+            }
+        } else {
+            overhang.stuckCounter = 0;
         }
         
         // Sync mesh with physics body
         overhang.mesh.position.copy(overhang.body.position);
         overhang.mesh.quaternion.copy(overhang.body.quaternion);
         
-        if (overhang.mesh.position.y > -10) { // Keep overhangs that are still visible
-            newOverhangs.push(overhang);
-        } else { // Remove overhangs that are off-screen
+        // Handle particle lifetime
+        if (overhang.life !== undefined) {
+            overhang.life--;
+            if (overhang.life <= 0 || overhang.mesh.position.y < -10) {
+                scene.remove(overhang.mesh);
+                overhang.mesh.geometry.dispose();
+                overhang.mesh.material.dispose();
+                world.removeBody(overhang.body);
+                continue;
+            }
+        } else if (overhang.mesh.position.y < -10) {
             scene.remove(overhang.mesh);
             overhang.mesh.geometry.dispose();
             overhang.mesh.material.dispose();
             world.removeBody(overhang.body);
+            continue;
         }
+        
+        newOverhangs.push(overhang);
     }
     overhangs = newOverhangs;
 
