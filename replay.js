@@ -8,13 +8,25 @@ export class ReplayRecorder {
 
         try {
             const stream = this.canvas.captureStream(fps);
-            const mimeTypes = [
+            
+            const isFirefox = navigator.userAgent.toLowerCase().indexOf('firefox') > -1;
+
+            const mimeTypes = isFirefox 
+            ? [ // Prioritize VP8 for Firefox for better compatibility
+                'video/webm;codecs=vp8',
+                'video/webm;codecs=vp8,opus',
+                'video/webm;codecs=vp9',
+                'video/webm;codecs=vp9,opus',
+                'video/webm',
+            ]
+            : [ // Default order for other browsers
                 'video/webm;codecs=vp9,opus',
                 'video/webm;codecs=vp9',
                 'video/webm;codecs=vp8,opus',
                 'video/webm;codecs=vp8',
                 'video/webm',
             ];
+            
             const supportedMimeType = mimeTypes.find(type => MediaRecorder.isTypeSupported(type));
 
             if (!supportedMimeType) {
@@ -24,7 +36,7 @@ export class ReplayRecorder {
 
             this.mediaRecorder = new MediaRecorder(stream, {
                 mimeType: supportedMimeType,
-                videoBitsPerSecond: 5000000,
+                videoBitsPerSecond: isFirefox ? undefined : 5000000,
             });
 
             this.mediaRecorder.ondataavailable = (e) => {
