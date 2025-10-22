@@ -37,16 +37,18 @@ export class UIManager {
     updateStreak(count, isGolden) {
         clearTimeout(this.streakTimeout);
         
+        this.perfectStreakElement.classList.remove('visible');
+
         if (isGolden) {
             this.perfectStreakElement.textContent = 'GOLDEN!';
-            this.perfectStreakElement.classList.add('visible');
-             this.streakTimeout = setTimeout(() => this.perfectStreakElement.classList.remove('visible'), 1500);
+            // Using a timeout to allow the class removal to register first, ensuring the animation restarts
+            setTimeout(() => this.perfectStreakElement.classList.add('visible'), 50);
+            this.streakTimeout = setTimeout(() => this.perfectStreakElement.classList.remove('visible'), 1500);
         } else if (count > 0) {
             this.perfectStreakElement.innerHTML = `Perfect! <span>${count}</span>`;
-            this.perfectStreakElement.classList.add('visible');
+             // Using a timeout to allow the class removal to register first, ensuring the animation restarts
+            setTimeout(() => this.perfectStreakElement.classList.add('visible'), 50);
             this.streakTimeout = setTimeout(() => this.perfectStreakElement.classList.remove('visible'), 1500);
-        } else {
-            this.perfectStreakElement.classList.remove('visible');
         }
     }
 
