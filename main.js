@@ -8,7 +8,7 @@ import { CanvasUI } from './canvas-ui.js';
 
 // Global state
 let game, ui, replayRecorder, canvasUI;
-let scene, world, camera, renderer, uiScene, uiCamera;
+let scene, world, camera, renderer, uiScene, uiCamera, sky;
 let currentScore = 0;
 let isScoreSubmitted = false;
 let replayBlobPromise = null;
@@ -24,7 +24,8 @@ function init() {
         renderer: r,
         defaultMaterial: dm,
         uiScene: us,
-        uiCamera: uc
+        uiCamera: uc,
+        sky: skyInstance
     } = setupScene();
     scene = s;
     world = w;
@@ -32,6 +33,7 @@ function init() {
     renderer = r;
     uiScene = us;
     uiCamera = uc;
+    sky = skyInstance;
 
     ui = new UIManager();
     canvasUI = new CanvasUI(uiScene);
@@ -110,15 +112,9 @@ async function autoSubmitScore(replayBlob) {
     try {
         const currentUser = await window.websim.getCurrentUser();
         
-        // Use a one-time subscription to ensure we have the latest user scores
-        const userScores = await new Promise((resolve) => {
-            const unsubscribe = room.collection('score_v1').filter({ username: currentUser.username }).subscribe(scores => {
-                if (scores.length > 0 || room.collection('score_v1').isLoaded()) {
-                    resolve(scores);
-                    unsubscribe();
-                }
-            });
-        });
+        // Get the user's current scores from the collection.
+        // getList() returns the current data, which is sufficient for our one-time check.
+        const userScores = room.collection('score_v1').filter({ username: currentUser.username }).getList();
 
         userScores.sort((a, b) => a.score - b.score);
         
@@ -246,6 +242,7 @@ function setupEventListeners() {
 function animate() {
     world.step(1 / 60);
     game.update();
+    sky.update();
     
     renderer.clear();
     renderer.render(scene, camera);

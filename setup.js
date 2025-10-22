@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { Sky } from './sky.js';
 
 export function setupScene() {
     const scene = new THREE.Scene();
@@ -48,5 +49,8 @@ export function setupScene() {
     );
     uiCamera.position.z = 10;
     
-    return { scene, world, camera, renderer, defaultMaterial, uiScene, uiCamera };
+    const sky = new Sky();
+    scene.add(sky.mesh);
+    
+    return { scene, world, camera, renderer, defaultMaterial, uiScene, uiCamera, sky };
 }
