@@ -4,7 +4,7 @@ const vertexShader = `
 varying vec2 vUv;
 void main() {
     vUv = uv;
-    gl_Position = vec4(position.xy, 1.0, 1.0);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
 
@@ -84,7 +84,6 @@ export class Sky {
         });
 
         this.mesh = new THREE.Mesh(geometry, material);
-        this.mesh.renderOrder = -1; // Ensure it's drawn first
     }
 
     update() {

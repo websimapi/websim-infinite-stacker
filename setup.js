@@ -49,8 +49,11 @@ export function setupScene() {
     );
     uiCamera.position.z = 10;
     
+    // Setup sky in its own scene
     const sky = new Sky();
-    scene.add(sky.mesh);
+    const skyScene = new THREE.Scene();
+    skyScene.add(sky.mesh);
+    const skyCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     
-    return { scene, world, camera, renderer, defaultMaterial, uiScene, uiCamera, sky };
+    return { scene, world, camera, renderer, defaultMaterial, uiScene, uiCamera, sky, skyScene, skyCamera };
 }
