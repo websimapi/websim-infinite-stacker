@@ -20,9 +20,11 @@ export class Game {
         this.perfectStreak = 0;
         this.goldenStreak = 0;
         this.isGoldenMode = false;
+        this.replayRecorder = null;
     }
 
-    start() {
+    start(replayRecorder) {
+        this.replayRecorder = replayRecorder;
         this.addBlock(0, 0, ORIGINAL_BLOCK_SIZE, ORIGINAL_BLOCK_SIZE, 'base');
         this.spawnNewBlock();
         this.gameState = 'playing';
@@ -44,6 +46,7 @@ export class Game {
         this.goldenStreak = 0;
         this.isGoldenMode = false;
         this.callbacks.onStreakUpdate(0, false);
+        this.replayRecorder = null;
 
         this.camera.position.set(4, 4, 4);
         this.camera.lookAt(0, 0, 0);
@@ -60,6 +63,14 @@ export class Game {
 
     getState() {
         return this.gameState;
+    }
+
+    getScore() {
+        return this.stack.length > 0 ? this.stack.length - 1 : 0;
+    }
+
+    getReplayRecorder() {
+        return this.replayRecorder;
     }
 
     onPointerDown() {

@@ -78,7 +78,8 @@ export class UIManager {
         this.finalScoreElement.innerText = score;
         this.gameOverElement.classList.remove('hidden');
         this.replayControlsElement.classList.remove('hidden');
-        this.setSubmitStatus('Submitting score...', 'white');
+        this.setSubmitStatus('Checking score...', 'white');
+        this.currentReplayBlob = null; // Reset blob on new game over screen
     }
 
     hideGameOver() {
@@ -128,9 +129,16 @@ export class UIManager {
         URL.revokeObjectURL(url);
     }
     
-    setReplayButtonState(disabled, text) {
+    setReplayButtonState(disabled, text, blob = null) {
         this.replayButton.disabled = disabled;
         this.replayButton.textContent = text;
+        if (blob) {
+            this.currentReplayBlob = blob;
+        }
+    }
+
+    getCurrentReplayBlob() {
+        return this.currentReplayBlob;
     }
 
     setSubmitStatus(text, color = 'white') {
