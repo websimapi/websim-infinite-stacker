@@ -56,6 +56,7 @@ body {
     border-radius: 10px;
     text-align: center;
     pointer-events: auto;
+    max-width: 90%;
 }
 
 #game-over.hidden {
@@ -66,6 +67,19 @@ body {
     margin-top: 0;
 }
 
+#replay-controls {
+    margin: 15px 0;
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+#replay-controls.hidden {
+    display: none;
+}
+
+#replay-controls button,
 #restart-button {
     font-size: 1.2em;
     padding: 10px 20px;
@@ -74,9 +88,80 @@ body {
     cursor: pointer;
     background-color: #4CAF50;
     color: white;
+    pointer-events: auto;
 }
 
+#replay-controls button:hover,
 #restart-button:hover {
     background-color: #45a049;
 }
 
+#replay-button {
+    background-color: #2196F3;
+}
+
+#replay-button:hover {
+    background-color: #0b7dda;
+}
+
+#replay-viewer {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background-color: rgba(0, 0, 0, 0.9);
+    padding: 20px;
+    border-radius: 10px;
+    text-align: center;
+    pointer-events: auto;
+    max-width: 90%;
+    z-index: 1000;
+}
+
+#replay-viewer.hidden {
+    display: none;
+}
+
+#replay-video {
+    width: 100%;
+    max-height: 70vh;
+    border-radius: 5px;
+    margin-bottom: 15px;
+}
+
+#replay-controls-bottom {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+#replay-controls-bottom button {
+    font-size: 1em;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    background-color: #4CAF50;
+    color: white;
+}
+
+#replay-controls-bottom button:hover {
+    background-color: #45a049;
+}
+
+#close-replay {
+    background-color: #f44336;
+}
+
+#close-replay:hover {
+    background-color: #da190b;
+}
+
+#download-replay {
+    background-color: #2196F3;
+}
+
+#download-replay:hover {
+    background-color: #0b7dda;
+}

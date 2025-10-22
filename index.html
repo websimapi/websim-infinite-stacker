@@ -16,7 +16,17 @@
         <div id="game-over" class="hidden">
             <h2>Game Over</h2>
             <p>Your score: <span id="final-score">0</span></p>
+            <div id="replay-controls" class="hidden">
+                <button id="replay-button">Watch Replay</button>
+            </div>
             <button id="restart-button">Restart</button>
+        </div>
+        <div id="replay-viewer" class="hidden">
+            <video id="replay-video" controls></video>
+            <div id="replay-controls-bottom">
+                <button id="close-replay">Close</button>
+                <button id="download-replay">Download</button>
+            </div>
         </div>
     </div>
 
@@ -24,7 +34,13 @@
     {
         "imports": {
             "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-            "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+            "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js",
+            "remotion": "https://esm.sh/remotion@4.0.350?external=react,react-dom&dev",
+            "@remotion/player": "https://esm.sh/@remotion/player@4.0.350?external=react,react-dom&dev",
+            "@remotion/gif": "https://esm.sh/@remotion/gif@4.0.350?external=react,react-dom,remotion&dev",
+            "@remotion/transitions": "https://esm.sh/@remotion/transitions@4.0.350?external=react,react-dom,remotion&dev",
+            "@websim/remotion/player": "https://esm.websim.com/@websim/remotion/player",
+            "mediabunny": "https://esm.sh/mediabunny@1.19.1"
         }
     }
     </script>
