@@ -123,13 +123,17 @@ async function autoSubmitScore(replayBlob) {
 
     try {
         const currentUser = await window.websim.getCurrentUser();
-        
-        // Get the user's current scores from the collection.
-        // getList() returns the current data, which is sufficient for our one-time check.
-        const userScores = room.collection('score_v1').filter({ username: currentUser.username }).getList();
+        if (!currentUser) {
+            ui.setSubmitStatus('Could not get user info.', '#f44336');
+            isScoreSubmitted = false;
+            return;
+        }
 
+        // Get the user's current scores.
+        const allScores = room.collection('score_v1').getList();
+        const userScores = allScores.filter(score => score.username === currentUser.username);
         userScores.sort((a, b) => a.score - b.score);
-        
+
         let shouldSubmit = false;
         let lowestScoreRecord = null;
 
@@ -146,17 +150,20 @@ async function autoSubmitScore(replayBlob) {
             ui.setSubmitStatus('Score too low for leaderboard.', '#f44336');
             return;
         }
-
-        if (!replayBlob) {
-            throw new Error("Replay not available for upload.");
-        }
         
-        ui.setSubmitStatus('Uploading replay...', '#ff9800');
-        const replayUrl = await window.websim.upload(replayBlob);
-
-        if (!replayUrl) {
-            throw new Error("Could not get replay URL after upload.");
+        let replayUrl = null;
+        if (replayBlob) {
+            ui.setSubmitStatus('Uploading replay...', '#ff9800');
+            try {
+                replayUrl = await window.websim.upload(replayBlob);
+            } catch (uploadError) {
+                console.error("Replay upload failed:", uploadError);
+                ui.setSubmitStatus('Replay upload failed, submitting score only.', '#ff9800');
+            }
+        } else {
+            ui.setSubmitStatus('Submitting score...', '#ff9800');
         }
+
 
         if (lowestScoreRecord && userScores.length >= 3) {
             // Update the lowest score
@@ -167,7 +174,6 @@ async function autoSubmitScore(replayBlob) {
             await room.collection('score_v1').create({
                 score: currentScore,
                 replayUrl,
-                username: currentUser.username
             });
             ui.setSubmitStatus('Score submitted!', '#4CAF50');
         }
