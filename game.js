@@ -227,7 +227,9 @@ export class Game {
 
         const targetCameraY = BLOCK_HEIGHT * this.stack.length + 4;
         this.camera.position.y += (targetCameraY - this.camera.position.y) * 0.1;
-        this.camera.lookAt(0, this.stack.length * BLOCK_HEIGHT * 0.5, 0);
+
+        const lookAtY = (this.stack.length > 10) ? BLOCK_HEIGHT * (this.stack.length - 5) : BLOCK_HEIGHT * this.stack.length * 0.5;
+        this.camera.lookAt(0, lookAtY, 0);
     }
 
     updateOverhangs() {
