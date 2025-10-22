@@ -35,6 +35,18 @@ export function setupScene() {
     const canvas = document.getElementById('game-canvas');
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.autoClear = false;
+
+    const uiScene = new THREE.Scene();
+    const uiCamera = new THREE.OrthographicCamera(
+        -window.innerWidth / 2,
+        window.innerWidth / 2,
+        window.innerHeight / 2,
+        -window.innerHeight / 2,
+        1,
+        1000
+    );
+    uiCamera.position.z = 10;
     
-    return { scene, world, camera, renderer, defaultMaterial };
+    return { scene, world, camera, renderer, defaultMaterial, uiScene, uiCamera };
 }
