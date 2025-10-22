@@ -18,9 +18,16 @@ export class UIManager {
         this.closeLeaderboardButton = document.getElementById('close-leaderboard');
         this.perfectStreakElement = document.getElementById('perfect-streak');
         this.perfectStreakSpan = this.perfectStreakElement.querySelector('span');
+        this.prevPageButton = document.getElementById('prev-page');
+        this.nextPageButton = document.getElementById('next-page');
+        this.pageInfoElement = document.getElementById('page-info');
 
         this.currentReplayBlob = null;
         this.streakTimeout = null;
+        this.currentPage = 0;
+        this.itemsPerPage = 10;
+        this.allScores = [];
+        this.onViewReplayCallback = null;
     }
 
     setupEventListeners({ onPointerDown, onRestart, onViewReplay, onWindowResize, onViewLeaderboard, onCloseLeaderboard }) {
@@ -31,6 +38,8 @@ export class UIManager {
         this.downloadReplayButton.addEventListener('click', () => this.downloadReplay());
         this.leaderboardButton.addEventListener('click', onViewLeaderboard);
         this.closeLeaderboardButton.addEventListener('click', onCloseLeaderboard);
+        this.prevPageButton.addEventListener('click', () => this.changePage(-1));
+        this.nextPageButton.addEventListener('click', () => this.changePage(1));
         window.addEventListener('resize', onWindowResize, false);
     }
 
@@ -132,8 +141,10 @@ export class UIManager {
     }
 
     showLeaderboard() {
+        this.currentPage = 0;
         this.leaderboardElement.classList.remove('hidden');
         this.gameOverElement.classList.add('hidden');
+        this.renderCurrentPage();
     }
 
     hideLeaderboard() {
@@ -141,26 +152,52 @@ export class UIManager {
     }
 
     updateLeaderboard(scores, onViewReplayCallback) {
+        this.allScores = scores;
+        this.onViewReplayCallback = onViewReplayCallback;
+        this.currentPage = 0;
+        this.renderCurrentPage();
+    }
+
+    changePage(delta) {
+        const totalPages = Math.ceil(this.allScores.length / this.itemsPerPage);
+        this.currentPage = Math.max(0, Math.min(totalPages - 1, this.currentPage + delta));
+        this.renderCurrentPage();
+    }
+
+    renderCurrentPage() {
+        const totalPages = Math.ceil(this.allScores.length / this.itemsPerPage);
+        const startIndex = this.currentPage * this.itemsPerPage;
+        const endIndex = Math.min(startIndex + this.itemsPerPage, this.allScores.length);
+        const pageScores = this.allScores.slice(startIndex, endIndex);
+
         this.leaderboardList.innerHTML = '';
-        if (scores.length === 0) {
+        if (this.allScores.length === 0) {
             this.leaderboardList.innerHTML = '<li>No scores yet. Be the first!</li>';
+            this.prevPageButton.disabled = true;
+            this.nextPageButton.disabled = true;
+            this.pageInfoElement.textContent = 'Page 0';
             return;
         }
 
-        scores.forEach((entry, index) => {
+        pageScores.forEach((entry, index) => {
+            const globalRank = startIndex + index + 1;
             const li = document.createElement('li');
             li.innerHTML = `
-                <span class="rank">${index + 1}</span>
+                <span class="rank">${globalRank}</span>
                 <span class="username">${entry.username}</span>
                 <span class="score">${entry.score}</span>
             `;
             if (entry.replayUrl) {
                 const button = document.createElement('button');
                 button.textContent = '▶️';
-                button.onclick = () => onViewReplayCallback(entry.replayUrl);
+                button.onclick = () => this.onViewReplayCallback(entry.replayUrl);
                 li.appendChild(button);
             }
             this.leaderboardList.appendChild(li);
         });
+
+        this.prevPageButton.disabled = this.currentPage === 0;
+        this.nextPageButton.disabled = this.currentPage >= totalPages - 1;
+        this.pageInfoElement.textContent = `Page ${this.currentPage + 1} of ${totalPages}`;
     }
 }
