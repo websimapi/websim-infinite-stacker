@@ -6,16 +6,19 @@ import { Game } from './game.js';
 import { ReplayRecorder } from './replay.js';
 import { CanvasUI } from './canvas-ui.js';
 import { AudioManager } from './audio.js';
+import * as ScoreStorage from './score-storage.js';
 
 // Global state
 let game, ui, canvasUI, audioManager;
 let scene, world, camera, renderer, uiScene, uiCamera, sky;
 let skyScene, skyCamera;
 let pendingSubmissions = []; // Track background submissions
+let currentUser = null;
 
 const room = new WebsimSocket();
+const LEADERBOARD_MAX_SIZE = 1000;
 
-function init() {
+async function init() {
     const {
         scene: s,
         world: w,
@@ -43,6 +46,11 @@ function init() {
     audioManager = new AudioManager();
     audioManager.loadSound('place', 'block_place.mp3');
     audioManager.loadSound('fail', 'fail_sound.mp3');
+
+    window.websim.getCurrentUser().then(user => {
+        currentUser = user;
+        syncLocalScores();
+    });
 
     const gameCallbacks = {
         onScoreUpdate: (score) => {
@@ -117,13 +125,24 @@ async function handleFinishedGame(session) {
 }
 
 
-async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay) {
-    if (hasReplay && (!replayBlob || replayBlob.size === 0)) {
+async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay, localTempId = null) {
+    if (hasReplay && (!replayBlob || replayBlob.size === 0) && !localTempId) {
         console.warn("Auto-submit cancelled: replay blob is invalid.");
         if (!ui.gameOverElement.classList.contains('hidden')) {
             ui.setSubmitStatus('Replay failed. Score not submitted.', '#f44336');
         }
         return;
+    }
+
+    const isResubmission = !!localTempId;
+    let tempId = localTempId;
+
+    if (!isResubmission && currentUser) {
+        tempId = ScoreStorage.saveUserScore(currentUser.username, {
+            score: scoreToSubmit,
+            replayUrl: null,
+            timestamp: Date.now()
+        });
     }
 
     // Add visual indicator to trophy button
@@ -134,13 +153,28 @@ async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay) {
     const submissionPromise = (async () => {
         let isScoreSubmitted = false;
         try {
-            const currentUser = await window.websim.getCurrentUser();
-            if (!currentUser) {
+            const userForSubmission = currentUser || await window.websim.getCurrentUser();
+            if (!userForSubmission) {
                 throw new Error('Could not get user info for submission.');
             }
+            if (!currentUser) currentUser = userForSubmission;
 
             const allScores = room.collection('score_v1').getList();
-            const userScores = allScores.filter(score => score.username === currentUser.username);
+            
+            // --- Leaderboard Cap Logic ---
+            if (allScores.length >= LEADERBOARD_MAX_SIZE) {
+                const lowestScore = allScores.reduce((min, s) => s.score < min ? s.score : min, Infinity);
+                if (scoreToSubmit <= lowestScore) {
+                    console.log('Score too low for full leaderboard.');
+                    if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
+                        ui.setSubmitStatus(`Score must be > ${lowestScore} to make the leaderboard.`, '#ff9800');
+                    }
+                    if (tempId) ScoreStorage.removeUserScore(currentUser.username, tempId);
+                    return;
+                }
+            }
+
+            const userScores = allScores.filter(score => score.username === userForSubmission.username);
             userScores.sort((a, b) => a.score - b.score);
 
             let shouldSubmit = false;
@@ -155,11 +189,12 @@ async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay) {
                 }
             }
 
-            if (!shouldSubmit) {
-                console.log('Score too low for leaderboard.');
+            if (!shouldSubmit && !isResubmission) {
+                console.log('Score too low for user leaderboard.');
                 if (!ui.gameOverElement.classList.contains('hidden')) {
-                    ui.setSubmitStatus('Score is too low for the leaderboard.', '#ff9800');
+                    ui.setSubmitStatus('Score is too low for your personal top 3.', '#ff9800');
                 }
+                if (tempId) ScoreStorage.removeUserScore(currentUser.username, tempId);
                 return; 
             }
             
@@ -171,25 +206,33 @@ async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay) {
                     
                     const response = await fetch(replayUrl, { method: 'HEAD' });
                     if (!response.ok) throw new Error('Uploaded file not accessible');
+                    if (tempId) ScoreStorage.updateUserScore(currentUser.username, tempId, { replayUrl });
 
                 } catch (uploadError) {
                     console.error("Replay upload failed:", uploadError);
-                     if (!ui.gameOverElement.classList.contains('hidden')) {
+                     if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
                         ui.setSubmitStatus('Replay upload failed. Score not submitted.', '#f44336');
                     }
+                    if (tempId) ScoreStorage.removeUserScore(currentUser.username, tempId);
                     return; 
+                }
+            } else if (isResubmission) {
+                const localData = ScoreStorage.getUserScores(currentUser.username).find(s => s.tempId === tempId);
+                if (localData && localData.replayUrl) {
+                    replayUrl = localData.replayUrl;
                 }
             }
 
-            if (hasReplay && !replayUrl) {
+            if (hasReplay && !replayUrl && !isResubmission) {
                 console.error('Replay upload seems to have failed silently.');
                 if (!ui.gameOverElement.classList.contains('hidden')) {
                     ui.setSubmitStatus('Replay upload incomplete. Score not submitted.', '#f44336');
                 }
+                if (tempId) ScoreStorage.removeUserScore(currentUser.username, tempId);
                 return;
             }
 
-            if (!ui.gameOverElement.classList.contains('hidden')) {
+            if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
                  ui.setSubmitStatus('Saving to leaderboard...', '#ff9800');
             }
 
@@ -200,20 +243,21 @@ async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay) {
 
             if (lowestScoreRecord && userScores.length >= 3) {
                 await room.collection('score_v1').update(lowestScoreRecord.id, scoreData);
-                if (!ui.gameOverElement.classList.contains('hidden')) {
+                if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
                     ui.setSubmitStatus('High score updated!', '#4CAF50');
                 }
             } else {
                 await room.collection('score_v1').create(scoreData);
-                if (!ui.gameOverElement.classList.contains('hidden')) {
+                if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
                     ui.setSubmitStatus('Score submitted!', '#4CAF50');
                 }
             }
             isScoreSubmitted = true;
+            if (tempId) ScoreStorage.removeUserScore(currentUser.username, tempId);
 
         } catch (error) {
             console.error("Failed to auto-submit score:", error);
-            if (!ui.gameOverElement.classList.contains('hidden')) {
+            if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
                 ui.setSubmitStatus('Error submitting score.', '#f44336');
             }
         } finally {
@@ -240,6 +284,37 @@ async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay) {
             pendingSubmissions.splice(index, 1);
         }
     });
+}
+
+async function syncLocalScores() {
+    if (!currentUser) return;
+
+    const localScores = ScoreStorage.getUserScores(currentUser.username);
+    if (localScores.length === 0) return;
+
+    console.log(`Found ${localScores.length} local scores to check.`);
+
+    const dbScores = room.collection('score_v1').getList();
+    const userDbScores = dbScores.filter(s => s.username === currentUser.username);
+
+    for (const localScore of localScores) {
+        // A simple check: if a score with the exact value and replay URL exists, assume it's synced.
+        const isSynced = userDbScores.some(dbScore =>
+            dbScore.score === localScore.score &&
+            (!localScore.replayUrl || dbScore.replayUrl === localScore.replayUrl)
+        );
+
+        if (!isSynced) {
+            console.log(`Resubmitting local score: ${localScore.score}`);
+            // Resubmit. This uses the autoSubmit logic which includes all checks.
+            // We pass null for the blob because we can't store it, but we have the URL.
+            const hasReplay = !!localScore.replayUrl;
+            autoSubmitScore(null, localScore.score, hasReplay, localScore.tempId);
+        } else {
+            // It's on the server, so we can clean it up locally.
+            ScoreStorage.removeUserScore(currentUser.username, localScore.tempId);
+        }
+    }
 }
 
 async function viewReplay() {
