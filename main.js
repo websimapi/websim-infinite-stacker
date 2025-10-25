@@ -14,6 +14,7 @@ let scene, world, camera, renderer, uiScene, uiCamera, sky;
 let skyScene, skyCamera;
 let pendingSubmissions = []; // Track background submissions
 let currentUser = null;
+let currentUserHighScore = null;
 
 const room = new WebsimSocket();
 const LEADERBOARD_MAX_SIZE = 1000;
@@ -49,6 +50,11 @@ async function init() {
 
     window.websim.getCurrentUser().then(user => {
         currentUser = user;
+        if (user) {
+            const scores = room.collection('score_v1').getList();
+            const userScores = scores.filter(score => score.username === user.username);
+            currentUserHighScore = userScores.sort((a, b) => b.score - a.score)[0] || null;
+        }
         syncLocalScores();
     });
 
@@ -86,6 +92,11 @@ async function init() {
         ui.updateLeaderboard(sortedScores, (replayUrl) => {
             ui.showReplayViewer(replayUrl);
         });
+
+        if (currentUser) {
+            const userScores = scores.filter(score => score.username === currentUser.username);
+            currentUserHighScore = userScores.sort((a, b) => b.score - a.score)[0] || null;
+        }
     });
 
     renderer.setAnimationLoop(animate);
@@ -174,28 +185,27 @@ async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay, localTempId
                 }
             }
 
+            const userHighScoreRecord = currentUserHighScore;
+
+            // Clean up duplicate scores if they exist
             const userScores = allScores.filter(score => score.username === userForSubmission.username);
-            userScores.sort((a, b) => a.score - b.score);
-
-            let shouldSubmit = false;
-            let lowestScoreRecord = null;
-
-            if (userScores.length < 3) {
-                shouldSubmit = true;
-            } else {
-                lowestScoreRecord = userScores[0];
-                if (scoreToSubmit > lowestScoreRecord.score) {
-                    shouldSubmit = true;
+            if (userScores.length > 1) {
+                const highestScore = userScores.sort((a, b) => b.score - a.score)[0];
+                const scoresToDelete = userScores.filter(s => s.id !== highestScore.id);
+                for (const scoreRecord of scoresToDelete) {
+                    console.log(`Cleaning up old score for ${userForSubmission.username}: ${scoreRecord.score}`);
+                    room.collection('score_v1').delete(scoreRecord.id);
                 }
             }
 
-            if (!shouldSubmit && !isResubmission) {
-                console.log('Score too low for user leaderboard.');
+            // If the user has a score and the new one isn't higher, stop.
+            if (userHighScoreRecord && scoreToSubmit <= userHighScoreRecord.score && !isResubmission) {
+                console.log('Score not higher than user\'s best.');
                 if (!ui.gameOverElement.classList.contains('hidden')) {
-                    ui.setSubmitStatus('Score is too low for your personal top 3.', '#ff9800');
+                    ui.setSubmitStatus('Not a new high score.', '#ff9800');
                 }
                 if (tempId) ScoreStorage.removeUserScore(currentUser.username, tempId);
-                return; 
+                return;
             }
             
             let replayUrl = null;
@@ -233,7 +243,7 @@ async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay, localTempId
             }
 
             if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
-                 ui.setSubmitStatus('Saving to leaderboard...', '#ff9800');
+                 ui.setSubmitStatus('Saving high score...', '#ff9800');
             }
 
             const scoreData = { score: scoreToSubmit };
@@ -241,15 +251,15 @@ async function autoSubmitScore(replayBlob, scoreToSubmit, hasReplay, localTempId
                 scoreData.replayUrl = replayUrl;
             }
 
-            if (lowestScoreRecord && userScores.length >= 3) {
-                await room.collection('score_v1').update(lowestScoreRecord.id, scoreData);
+            if (userHighScoreRecord) {
+                await room.collection('score_v1').update(userHighScoreRecord.id, scoreData);
                 if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
                     ui.setSubmitStatus('High score updated!', '#4CAF50');
                 }
             } else {
                 await room.collection('score_v1').create(scoreData);
                 if (!ui.gameOverElement.classList.contains('hidden') && !isResubmission) {
-                    ui.setSubmitStatus('Score submitted!', '#4CAF50');
+                    ui.setSubmitStatus('High score submitted!', '#4CAF50');
                 }
             }
             isScoreSubmitted = true;
