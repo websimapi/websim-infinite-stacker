@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-
-const BLOCK_HEIGHT = 0.25;
-const ORIGINAL_BLOCK_SIZE = 1;
+import { 
+    BLOCK_HEIGHT, 
+    ORIGINAL_BLOCK_SIZE,
+    createBlock, 
+    resizeBlock, 
+    createOverhang, 
+    shatterBlock,
+    removeObject 
+} from './game-objects.js';
 
 export class Game {
     constructor(scene, world, defaultMaterial, camera, callbacks, audioManager) {
@@ -21,6 +27,13 @@ export class Game {
         this.goldenStreak = 0;
         this.isGoldenMode = false;
         this.replayRecorder = null;
+        this.gameOverAnimation = {
+            active: false,
+            startTime: 0,
+            duration: 1500, // ms
+            initialCamera: { y: 0, top: 0, lookAtY: 0 },
+            targetCamera: { y: 0, top: 0, lookAtY: 0 }
+        };
     }
 
     start(replayRecorder) {
@@ -31,8 +44,8 @@ export class Game {
     }
 
     restart() {
-        this.overhangs.forEach(o => this.removeObject(o));
-        this.stack.forEach(b => this.removeObject(b));
+        this.overhangs.forEach(o => removeObject(this.scene, this.world, o));
+        this.stack.forEach(b => removeObject(this.scene, this.world, b));
         if (this.activeBlock) {
             this.scene.remove(this.activeBlock);
             this.activeBlock.geometry.dispose();
@@ -50,15 +63,6 @@ export class Game {
 
         this.camera.position.set(4, 4, 4);
         this.camera.lookAt(0, 0, 0);
-    }
-
-    removeObject(obj) {
-        if (obj.mesh) {
-            this.scene.remove(obj.mesh);
-            obj.mesh.geometry.dispose();
-            obj.mesh.material.dispose();
-        }
-        if (obj.body) this.world.removeBody(obj.body);
     }
 
     getState() {
@@ -80,35 +84,21 @@ export class Game {
     }
 
     addBlock(x, z, width, depth, type) {
-        const isBase = type === 'base';
-        const height = isBase ? 20 : BLOCK_HEIGHT;
-        const y = isBase 
-            ? -height / 2 + BLOCK_HEIGHT / 2 
-            : BLOCK_HEIGHT * this.stack.length;
-
-        const geometry = new THREE.BoxGeometry(width, height, depth);
+        const block = createBlock({
+            x, z, width, depth, type,
+            stack: this.stack,
+            isGoldenMode: this.isGoldenMode
+        });
         
-        let color;
-        if (this.isGoldenMode) {
-            color = new THREE.Color(0xFFD700); // Gold
-        } else {
-            color = new THREE.Color(`hsl(${this.stack.length * 8}, 70%, 50%)`);
-        }
-        const material = new THREE.MeshLambertMaterial({ color });
-
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(x, y, z);
-        this.scene.add(mesh);
-
         if (type === 'active') {
-            this.activeBlock = mesh;
+            this.activeBlock = block.mesh;
+            this.scene.add(this.activeBlock);
         } else {
-            const blockData = { mesh, width, depth };
-            if (type !== 'base') {
-                const shape = new CANNON.Box(new CANNON.Vec3(width / 2, BLOCK_HEIGHT / 2, depth / 2));
-                const body = new CANNON.Body({ mass: 0, shape, position: new CANNON.Vec3(x, y, z), material: this.defaultMaterial });
-                this.world.addBody(body);
-                blockData.body = body;
+            const blockData = { mesh: block.mesh, width, depth, body: block.body };
+            this.scene.add(block.mesh);
+            if(block.body) {
+                block.body.material = this.defaultMaterial;
+                this.world.addBody(block.body);
             }
             this.stack.push(blockData);
         }
@@ -163,35 +153,42 @@ export class Game {
         const isPerfect = (direction === 'x' && newWidth >= prevBlock.width * 0.95) ||
                           (direction === 'z' && newDepth >= prevBlock.depth * 0.95);
 
+        let newX = prevBlock.mesh.position.x;
+        let newZ = prevBlock.mesh.position.z;
+
         if (isPerfect) {
-            // Snap to perfect position
-            if (direction === 'x') {
-                newWidth = prevBlock.width;
-            } else {
-                newDepth = prevBlock.depth;
-            }
+            if (direction === 'x') newWidth = prevBlock.width;
+            else newDepth = prevBlock.depth;
+        } else {
+             newX = (direction === 'x' ? (this.activeBlock.position.x + prevBlock.mesh.position.x) / 2 : prevBlock.mesh.position.x);
+             newZ = (direction === 'z' ? (this.activeBlock.position.z + prevBlock.mesh.position.z) / 2 : prevBlock.mesh.position.z);
         }
-        
-        const newX = isPerfect ? prevBlock.mesh.position.x : (direction === 'x' ? (this.activeBlock.position.x + prevBlock.mesh.position.x) / 2 : prevBlock.mesh.position.x);
-        const newZ = isPerfect ? prevBlock.mesh.position.z : (direction === 'z' ? (this.activeBlock.position.z + prevBlock.mesh.position.z) / 2 : prevBlock.mesh.position.z);
 
         this.scene.remove(this.activeBlock);
         this.addBlock(newX, newZ, newWidth, newDepth, 'stacked');
 
         if (!isPerfect) {
-            const overhangWidth = direction === 'x' ? Math.abs(prevBlock.width - overlap) : prevBlock.width;
-            const overhangDepth = direction === 'z' ? Math.abs(prevBlock.depth - overlap) : prevBlock.depth;
-
-            if (overhangWidth > 0.01 && overhangDepth > 0.01) {
-                this.createOverhang(overhangWidth, overhangDepth, newX, newZ, overlap, overhangSide);
-            }
+            const overhang = createOverhang({
+                scene: this.scene, world: this.world, activeBlock: this.activeBlock,
+                newX, newZ, newWidth: prevBlock.width, newDepth: prevBlock.depth,
+                overlap, overhangSide, defaultMaterial: this.defaultMaterial
+            });
+            if (overhang) this.overhangs.push(overhang);
         }
 
         this.handleStreak(isPerfect);
 
+        // Keep a copy of the camera's lookAt vector before changing it.
+        const currentLookAt = new THREE.Vector3();
+        this.camera.getWorldDirection(currentLookAt);
+        currentLookAt.multiplyScalar(10).add(this.camera.position);
+
+        this.gameOverAnimation.initialCamera.lookAtY = currentLookAt.y;
+
+
         if (isPerfect && this.isGoldenMode) {
              const placedBlock = this.stack[this.stack.length - 1];
-             this.resizeBlock(placedBlock, placedBlock.width * 1.05, placedBlock.depth * 1.05);
+             resizeBlock(placedBlock, placedBlock.width * 1.05, placedBlock.depth * 1.05, this.world, this.defaultMaterial);
         }
 
         this.activeBlock = null;
@@ -230,73 +227,9 @@ export class Game {
         this.callbacks.onStreakUpdate(0, false, false);
     }
 
-    resizeBlock(block, newWidth, newDepth) {
-        block.width = Math.min(newWidth, ORIGINAL_BLOCK_SIZE * 2); // Cap size
-        block.depth = Math.min(newDepth, ORIGINAL_BLOCK_SIZE * 2);
-
-        // Update mesh
-        const newGeom = new THREE.BoxGeometry(block.width, BLOCK_HEIGHT, block.depth);
-        block.mesh.geometry.dispose();
-        block.mesh.geometry = newGeom;
-
-        // Update physics body
-        if (block.body) {
-            this.world.removeBody(block.body);
-            const newShape = new CANNON.Box(new CANNON.Vec3(block.width / 2, BLOCK_HEIGHT / 2, block.depth / 2));
-            const newBody = new CANNON.Body({
-                mass: 0,
-                shape: newShape,
-                position: block.body.position,
-                quaternion: block.body.quaternion,
-                material: this.defaultMaterial
-            });
-            this.world.addBody(newBody);
-            block.body = newBody;
-        }
-    }
-
-    createOverhang(width, depth, newX, newZ, overlap, side) {
-        const direction = this.activeBlock.userData.direction;
-        const y = this.activeBlock.position.y;
-
-        const overhangX = direction === 'x' ? newX + (overlap / 2 * side) + (width / 2 * side) : newX;
-        const overhangZ = direction === 'z' ? newZ + (overlap / 2 * side) + (depth / 2 * side) : newZ;
-
-        const geometry = new THREE.BoxGeometry(width, BLOCK_HEIGHT, depth);
-        const material = this.activeBlock.material.clone();
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(overhangX, y, overhangZ);
-        this.scene.add(mesh);
-
-        const shape = new CANNON.Box(new CANNON.Vec3(width / 2, BLOCK_HEIGHT / 2, depth / 2));
-        const body = new CANNON.Body({
-            mass: 1,
-            shape,
-            position: new CANNON.Vec3(overhangX, y, overhangZ),
-            linearDamping: 0.1,
-            angularDamping: 0.2,
-            material: this.defaultMaterial
-        });
-
-        const speed = this.activeBlock.userData.speed;
-        if (direction === 'x') {
-            body.velocity.set(speed * 40 * side, -1, 0);
-        } else {
-            body.velocity.set(0, -1, speed * 40 * side);
-        }
-
-        this.world.addBody(body);
-
-        this.overhangs.push({ 
-            mesh, 
-            body,
-            spawnTime: Date.now(),
-            stuckCounter: 0,
-            originalColor: material.color.clone()
-        });
-    }
-
     gameOver() {
+        if (this.gameState === 'gameover') return;
+
         this.gameState = 'gameover';
         this.audioManager.playSound('fail');
         this.resetStreaks();
@@ -308,15 +241,46 @@ export class Game {
             body.velocity.x = this.activeBlock.userData.speed * 50;
             this.world.addBody(body);
 
-            this.overhangs.push({ mesh: this.activeBlock, body: body, spawnTime: Date.now() });
+            this.overhangs.push({ 
+                mesh: this.activeBlock, 
+                body: body, 
+                spawnTime: Date.now(),
+                originalColor: this.activeBlock.material.color.clone()
+            });
             this.activeBlock = null;
         }
-        this.callbacks.onGameOver(this.stack.length - 1);
+
+        const score = this.getScore();
+        const towerHeight = score * BLOCK_HEIGHT;
+        const currentFrustumHeight = this.camera.top * 2;
+
+        if (towerHeight > currentFrustumHeight * 0.9) { // if tower is taller than 90% of view
+            this.gameOverAnimation.active = true;
+            this.gameOverAnimation.startTime = Date.now();
+            this.gameOverAnimation.initialCamera.y = this.camera.position.y;
+            this.gameOverAnimation.initialCamera.top = this.camera.top;
+            
+            this.gameOverAnimation.targetCamera.top = (towerHeight + 1.5) / 2; // Add more padding
+            this.gameOverAnimation.targetCamera.y = towerHeight / 2 + 4;
+            this.gameOverAnimation.targetCamera.lookAtY = towerHeight / 2;
+
+            setTimeout(() => {
+                this.gameOverAnimation.active = false;
+                this.callbacks.onGameOver(score);
+            }, this.gameOverAnimation.duration + 500); // 500ms pause after animation
+        } else {
+            setTimeout(() => {
+                this.callbacks.onGameOver(score);
+            }, 1000); // 1s pause for short towers
+        }
     }
 
     update() {
         if (this.gameState === 'playing' && this.activeBlock) {
             this.updateActiveBlock();
+        }
+        if (this.gameState === 'gameover' && this.gameOverAnimation.active) {
+            this.updateGameOverAnimation();
         }
         this.updateOverhangs();
     }
@@ -340,6 +304,34 @@ export class Game {
 
         const lookAtY = (this.stack.length > 10) ? BLOCK_HEIGHT * (this.stack.length - 5) : BLOCK_HEIGHT * this.stack.length * 0.5;
         this.camera.lookAt(0, lookAtY, 0);
+        this.gameOverAnimation.initialCamera.lookAtY = lookAtY;
+    }
+
+    updateGameOverAnimation() {
+        const elapsed = Date.now() - this.gameOverAnimation.startTime;
+        let progress = elapsed / this.gameOverAnimation.duration;
+        progress = Math.min(progress, 1);
+        // Ease out quint
+        progress = 1 - Math.pow(1 - progress, 5);
+
+        const { initialCamera, targetCamera } = this.gameOverAnimation;
+        
+        // Interpolate camera position
+        const newY = initialCamera.y + (targetCamera.y - initialCamera.y) * progress;
+        this.camera.position.y = newY;
+
+        // Interpolate lookAt
+        const newLookAtY = initialCamera.lookAtY + (targetCamera.lookAtY - initialCamera.lookAtY) * progress;
+        this.camera.lookAt(0, newLookAtY, 0);
+
+        // Interpolate frustum size (zoom)
+        const newTop = initialCamera.top + (targetCamera.top - initialCamera.top) * progress;
+        const aspect = window.innerWidth / window.innerHeight;
+        this.camera.top = newTop;
+        this.camera.bottom = -newTop;
+        this.camera.left = -newTop * aspect;
+        this.camera.right = newTop * aspect;
+        this.camera.updateProjectionMatrix();
     }
 
     updateOverhangs() {
@@ -360,7 +352,7 @@ export class Game {
         if (overhang.life !== undefined) {
             overhang.life--;
             if (overhang.life <= 0 || overhang.mesh.position.y < -10) {
-                this.removeObject(overhang);
+                removeObject(this.scene, this.world, overhang);
                 return false;
             }
             return true;
@@ -368,7 +360,7 @@ export class Game {
 
         // Off-screen cleanup
         if (overhang.mesh.position.y < -10) {
-            this.removeObject(overhang);
+            removeObject(this.scene, this.world, overhang);
             return false;
         }
 
@@ -377,50 +369,12 @@ export class Game {
         const hasntFallenMuch = overhang.body.position.y >= overhang.mesh.position.y - 0.3;
 
         if (timeSinceSpawn > 1500 && hasntFallenMuch) {
-            const particles = this.shatterBlock(overhang);
+            const particles = shatterBlock(overhang, this.scene, this.world);
             this.overhangs.push(...particles);
-            this.removeObject(overhang);
+            removeObject(this.scene, this.world, overhang);
             return false;
         }
 
         return true;
-    }
-
-    shatterBlock(overhang) {
-        const particleCount = 20;
-        const particles = [];
-        const color = overhang.originalColor || overhang.mesh.material.color;
-
-        for (let i = 0; i < particleCount; i++) {
-            const size = Math.random() * 0.08 + 0.04;
-            const geometry = new THREE.BoxGeometry(size, size, size);
-            const material = new THREE.MeshLambertMaterial({ color });
-            const mesh = new THREE.Mesh(geometry, material);
-            mesh.position.copy(overhang.mesh.position);
-            this.scene.add(mesh);
-
-            const shape = new CANNON.Box(new CANNON.Vec3(size / 2, size / 2, size / 2));
-            const body = new CANNON.Body({
-                mass: 0.1,
-                shape,
-                position: new CANNON.Vec3().copy(overhang.mesh.position),
-                linearDamping: 0.3,
-                angularDamping: 0.3,
-                collisionFilterGroup: 2, // Don't collide with anything
-                collisionFilterMask: 0
-            });
-
-            const angle = Math.random() * Math.PI * 2;
-            const speed = Math.random() * 3 + 2;
-            body.velocity.set(
-                Math.cos(angle) * speed,
-                Math.random() * 2 + 1,
-                Math.sin(angle) * speed
-            );
-
-            this.world.addBody(body);
-            particles.push({ mesh, body, life: 120 });
-        }
-        return particles;
     }
 }
