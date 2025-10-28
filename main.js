@@ -25,6 +25,12 @@ const USER_PROFILE_COLLECTION = 'user_profiles_v1';
 const LEADERBOARD_MAX_SIZE = 1000;
 
 function rebuildLeaderboard() {
+    const hardcodedScore = {
+        username: 'SaltyEggs879845',
+        score: 165,
+        replayUrl: 'https://api.websim.com/blobs/019a0cf8-98e9-736f-a5b0-d2fc51f24631.webm'
+    };
+
     const migratedUsernames = new Set(allProfiles.map(p => p.username));
     
     // 1. Process migrated users (from profiles)
@@ -52,6 +58,15 @@ function rebuildLeaderboard() {
     }
 
     Object.values(oldScoresByUser).forEach(score => leaderboardScores.push(score));
+
+    // Inject hardcoded score if user isn't already present or has a lower score
+    const existingSaltyEggsScore = leaderboardScores.find(s => s.username === hardcodedScore.username);
+    if (!existingSaltyEggsScore) {
+        leaderboardScores.push(hardcodedScore);
+    } else if (existingSaltyEggsScore.score < hardcodedScore.score) {
+        existingSaltyEggsScore.score = hardcodedScore.score;
+        existingSaltyEggsScore.replayUrl = hardcodedScore.replayUrl;
+    }
 
     // 3. Sort and update UI
     const sortedScores = leaderboardScores.sort((a, b) => b.score - a.score);
